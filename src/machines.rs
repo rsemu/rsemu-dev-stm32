@@ -20,7 +20,7 @@ pub static SPI_FLASH: CatalogEntry = CatalogEntry {
     name: "spi-flash",
     summary: "a serial-flash board: RV32, an STM32 SPI master, an OCTOSPI window and a W25Q part",
     media: &["firmware"],
-    source: include_str!("../../../machines/spi-flash.machine"),
+    source: include_str!("../machines/spi-flash.machine"),
 };
 
 /// An STM32F407VGT6 microcontroller, when this build has a Cortex-M core.
@@ -39,7 +39,7 @@ pub static STM32F407: CatalogEntry = CatalogEntry {
     // Only `firmware` — the flash image, which the core fetches its initial
     // `SP` and `PC` out of through the boot alias at zero.
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32f407.machine"),
+    source: include_str!("../machines/stm32f407.machine"),
 };
 
 /// An STM32F427VIT6: the F407 board's part grown into an F42x — IDCODE 0x419,
@@ -53,7 +53,7 @@ pub static STM32F427: CatalogEntry = CatalogEntry {
     name: "stm32f427",
     summary: "STM32F427VIT6: Cortex-M4F at 168 MHz, 2 MiB dual-bank flash, 192 + 64 KiB SRAM, an ST7789V 240x240 TFT on the FMC",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32f427.machine"),
+    source: include_str!("../machines/stm32f427.machine"),
 };
 
 /// An STM32F469NIH6 on an STM32F469I-DISCO: the F427 board grown into an
@@ -68,7 +68,7 @@ pub static STM32F469: CatalogEntry = CatalogEntry {
     name: "stm32f469",
     summary: "STM32F469NIH6 (STM32F469I-DISCO): Cortex-M4F at 168 MHz, 2 MiB flash, 320 + 64 KiB SRAM, 16 MiB SDRAM, LTDC + DSI Host to an OTM8009A 480x800 panel",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32f469.machine"),
+    source: include_str!("../machines/stm32f469.machine"),
 };
 
 /// An STM32U575ZIT6Q microcontroller, when this build has a Cortex-M33.
@@ -83,7 +83,7 @@ pub static STM32U575: CatalogEntry = CatalogEntry {
     name: "stm32u575",
     summary: "STM32U575ZIT6Q: Cortex-M33 up to 160 MHz, 2 MiB flash, 768 KiB SRAM, GPIO A-I, six U(S)ARTs",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32u575.machine"),
+    source: include_str!("../machines/stm32u575.machine"),
 };
 
 /// An STM32U585AII6Q microcontroller: the U575 plus the HASH processor, as on
@@ -94,7 +94,7 @@ pub static STM32U585: CatalogEntry = CatalogEntry {
     name: "stm32u585",
     summary: "STM32U585AII6Q: the STM32U575 plus the HASH processor (SHA-1/224/256, MD5, HMAC)",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32u585.machine"),
+    source: include_str!("../machines/stm32u585.machine"),
 };
 
 /// The STM32U585AII6Q with TrustZone enabled (`TZEN = 1`): the core has both
@@ -107,7 +107,7 @@ pub static STM32U585_TZ: CatalogEntry = CatalogEntry {
     name: "stm32u585-tz",
     summary: "STM32U585AII6Q with TrustZone on: Secure boot at 0x0C000000, Secure aliases, GTZC gating peripherals and SRAM",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32u585-tz.machine"),
+    source: include_str!("../machines/stm32u585-tz.machine"),
 };
 
 /// An STM32WB55RG, as on ST's NUCLEO-WB55RG: a Cortex-M4F with its radio
@@ -121,7 +121,7 @@ pub static STM32WB55: CatalogEntry = CatalogEntry {
     name: "stm32wb55",
     summary: "STM32WB55RG: Cortex-M4F at 64 MHz, 1 MiB flash, 256 KiB SRAM, and a BLE coprocessor with no radio",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32wb55.machine"),
+    source: include_str!("../machines/stm32wb55.machine"),
 };
 
 /// An STM32WB35CE: the WB55 with 512 KiB of flash, 32 KiB of SRAM1 and no
@@ -132,7 +132,7 @@ pub static STM32WB35: CatalogEntry = CatalogEntry {
     name: "stm32wb35",
     summary: "STM32WB35CE: the STM32WB55 with 512 KiB flash and 96 KiB SRAM, no LCD, SPI2 or GPIOD",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32wb35.machine"),
+    source: include_str!("../machines/stm32wb35.machine"),
 };
 
 /// An STM32L476RG, as on ST's NUCLEO-L476RG: a Cortex-M4F that boots on the
@@ -145,7 +145,7 @@ pub static STM32L476: CatalogEntry = CatalogEntry {
     name: "stm32l476",
     summary: "STM32L476RG: Cortex-M4F up to 80 MHz, 1 MiB flash, 96 + 32 KiB SRAM, GPIO A-H, USART2",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32l476.machine"),
+    source: include_str!("../machines/stm32l476.machine"),
 };
 
 /// An STM32C011F6: a Cortex-M0+ that boots on its 48 MHz RC divided by four,
@@ -157,7 +157,7 @@ pub static STM32C011: CatalogEntry = CatalogEntry {
     summary: "STM32C011F6: Cortex-M0+ up to 48 MHz, 32 KiB flash, 6 KiB SRAM, GPIO A/B/C/F, \
               I2C1, SPI1, USART2",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32c011.machine"),
+    source: include_str!("../machines/stm32c011.machine"),
 };
 
 /// An STM32F042K6: a Cortex-M0 with 32 KiB of flash and 6 KiB of SRAM, a
@@ -170,7 +170,7 @@ pub static STM32F042: CatalogEntry = CatalogEntry {
     name: "stm32f042",
     summary: "STM32F042K6: Cortex-M0 at 48 MHz, 32 KiB flash, 6 KiB SRAM, USB FS, USART2 console",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32f042.machine"),
+    source: include_str!("../machines/stm32f042.machine"),
 };
 
 /// An STM32F205RE: the F4's predecessor, a Cortex-M3 with no FPU that boots on
@@ -183,7 +183,7 @@ pub static STM32F205: CatalogEntry = CatalogEntry {
     name: "stm32f205",
     summary: "STM32F205RE: Cortex-M3 up to 120 MHz, 512 KiB flash, 112 + 16 KiB SRAM, USART2, OTG FS",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32f205.machine"),
+    source: include_str!("../machines/stm32f205.machine"),
 };
 
 /// An STM32L496RG: the L49x/L4Ax half of RM0351, with 256 KiB of SRAM1, 64 KiB
@@ -197,7 +197,7 @@ pub static STM32L496: CatalogEntry = CatalogEntry {
     name: "stm32l496",
     summary: "STM32L496RG: Cortex-M4F up to 80 MHz, 1 MiB flash, 256 + 64 KiB SRAM, GPIO A-I, the firewall enforced",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32l496.machine"),
+    source: include_str!("../machines/stm32l496.machine"),
 };
 
 /// An STM32H743ZI, as on ST's NUCLEO-H743ZI2: a Cortex-M7 with its caches
@@ -210,7 +210,7 @@ pub static STM32H743: CatalogEntry = CatalogEntry {
     name: "stm32h743",
     summary: "STM32H743ZI: Cortex-M7 up to 480 MHz with L1 caches and TCMs, 2 MiB flash, 1 MiB SRAM, USART3",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32h743.machine"),
+    source: include_str!("../machines/stm32h743.machine"),
 };
 
 /// An STM32H753VI, the part in Foundation Passport: the H743 with its CRYP
@@ -222,7 +222,7 @@ pub static STM32H753: CatalogEntry = CatalogEntry {
     name: "stm32h753",
     summary: "STM32H753VI: the H743 with CRYP (AES/DES/TDES) and HASH (SHA-1/2, MD5, HMAC)",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32h753.machine"),
+    source: include_str!("../machines/stm32h753.machine"),
 };
 
 /// An STM32H747XI, as on ST's STM32H747I-DISCO, from its Cortex-M7's side:
@@ -236,7 +236,7 @@ pub static STM32H747: CatalogEntry = CatalogEntry {
     name: "stm32h747",
     summary: "STM32H747XI (M7 side): the H743's blocks plus the MIPI DSI Host and a 480x800 DSI panel, HSEM",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32h747.machine"),
+    source: include_str!("../machines/stm32h747.machine"),
 };
 
 /// An STM32H757XI: the H747 board with its CRYP and HASH accelerators, as the
@@ -247,7 +247,7 @@ pub static STM32H757: CatalogEntry = CatalogEntry {
     name: "stm32h757",
     summary: "STM32H757XI (M7 side): the H747 board with CRYP (AES/DES/TDES) and HASH (SHA-1/2, MD5, HMAC)",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32h757.machine"),
+    source: include_str!("../machines/stm32h757.machine"),
 };
 
 /// An STM32L4S5VI: the STM32L4+ of RM0432, with 2 MiB of dual-bank flash,
@@ -262,16 +262,16 @@ pub static STM32L4S5: CatalogEntry = CatalogEntry {
     summary: "STM32L4S5VI: Cortex-M4F up to 120 MHz, 2 MiB flash, 640 KiB SRAM, OCTOSPI, \
               the firewall enforced",
     media: &["firmware"],
-    source: include_str!("../../../machines/stm32l4s5.machine"),
+    source: include_str!("../machines/stm32l4s5.machine"),
 };
 
 /// The `stm32f042-chip` chip template, for a board to `include`.
 #[cfg(feature = "machine-stm32f042")]
-static STM32F042_CHIP: &str = include_str!("../../../machines/stm32f042-chip.machine");
+static STM32F042_CHIP: &str = include_str!("../machines/stm32f042-chip.machine");
 
 /// The `stm32c011-chip` chip template, for a board to `include`.
 #[cfg(feature = "machine-stm32c011")]
-static STM32C011_CHIP: &str = include_str!("../../../machines/stm32c011-chip.machine");
+static STM32C011_CHIP: &str = include_str!("../machines/stm32c011-chip.machine");
 
 /// Add this family's boards, chip templates and built-in images to `c`, and
 /// register the families the boards' descriptions name.
@@ -290,7 +290,7 @@ pub(crate) fn register(c: &mut Catalog) -> crate::core::Result<()> {
     }
     #[cfg(feature = "machine-stm32f407")]
     {
-        crate::bus::family::register(c)?;
+        crate::bus::register(c)?;
         crate::cpu::arm::register(c)?;
         crate::dev::periph::register(c)?;
         crate::dev::secure::register(c)?;
@@ -299,7 +299,7 @@ pub(crate) fn register(c: &mut Catalog) -> crate::core::Result<()> {
     }
     #[cfg(feature = "machine-stm32f427")]
     {
-        crate::bus::family::register(c)?;
+        crate::bus::register(c)?;
         crate::cpu::arm::register(c)?;
         crate::dev::display::register(c)?;
         crate::dev::usb::register(c)?;
@@ -307,7 +307,7 @@ pub(crate) fn register(c: &mut Catalog) -> crate::core::Result<()> {
     }
     #[cfg(feature = "machine-stm32f469")]
     {
-        crate::bus::family::register(c)?;
+        crate::bus::register(c)?;
         crate::cpu::arm::register(c)?;
         crate::dev::display::register(c)?;
         crate::dev::periph::register(c)?;

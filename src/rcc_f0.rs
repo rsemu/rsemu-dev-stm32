@@ -65,11 +65,11 @@
 //! `apb2rst{n}`: one level per register bit, for a block's `enable` and
 //! `reset` inputs.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::clock::{ClockControl, DomainId, Rational};
 use crate::core::device::{

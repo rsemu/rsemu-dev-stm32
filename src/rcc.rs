@@ -560,12 +560,12 @@
 //!   both bits to the peripheral's `enable` (the [`gate`](super::gate) fan-in
 //!   is an OR). This device does not compute the OR itself.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::clock::{ClockControl, DomainId, Rational};
 use crate::core::device::{

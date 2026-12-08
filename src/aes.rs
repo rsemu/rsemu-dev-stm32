@@ -105,11 +105,11 @@
 //! peripheral's and lives here. No emulator, HAL or driver source was
 //! consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::fmt;
 
 use purecrypto::cipher::{Aes128, Aes256, BlockCipher};
 
@@ -364,7 +364,7 @@ fn words_to_u128(w: &[u32; 4]) -> u128 {
 }
 
 fn u128_to_words(v: u128) -> [u32; 4] {
-    core::array::from_fn(|i| (v >> (96 - 32 * i)) as u32)
+    ::core::array::from_fn(|i| (v >> (96 - 32 * i)) as u32)
 }
 
 /// Multiplication in GF(2^128) with GCM's bit order (SP 800-38D §6.3,

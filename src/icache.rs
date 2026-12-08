@@ -74,11 +74,11 @@
 //!   invalidation as the ICACHE's does was not to hand to confirm, and the
 //!   HAL's wait for `BUSYF | BUSYCMDF` ends either way.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::ToString;
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};

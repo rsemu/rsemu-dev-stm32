@@ -346,11 +346,11 @@
 //! [`machines/spi-flash.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/spi-flash.machine
 //! [`machines/spi-panel.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/spi-panel.machine
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::spi::{
     BitOrder, ChipSelect, Format, Link, MAX_CHIP_SELECTS, MasterNets, Mode, SlavePins, SpiBus,
@@ -1622,7 +1622,7 @@ impl Shared {
                     && sink
                         .as_any()
                         .and_then(|a| a.downcast_ref::<InputSink>())
-                        .is_some_and(|input| core::ptr::eq(&*input.shared, self))
+                        .is_some_and(|input| ::core::ptr::eq(&*input.shared, self))
             };
             frame_peers(
                 MasterNets {
@@ -2991,7 +2991,7 @@ impl WireSink for InputSink {
         }
     }
 
-    fn as_any(&self) -> Option<&dyn core::any::Any> {
+    fn as_any(&self) -> Option<&dyn ::core::any::Any> {
         Some(self)
     }
 }

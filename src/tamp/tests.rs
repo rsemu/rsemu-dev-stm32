@@ -212,7 +212,7 @@ fn bhklock_hides_the_key_from_software_and_hands_it_to_saes() {
     assert_eq!(rd(&t, bkp(8), NS), 0x8888, "BKP8R is not part of the key");
     assert_eq!(
         t.secrets().bhk(),
-        Some(core::array::from_fn(|i| 0x1000 + i as u32))
+        Some(::core::array::from_fn(|i| 0x1000 + i as u32))
     );
     assert_eq!(
         rd(&t, bkp(0), MemAttrs::DEBUG),

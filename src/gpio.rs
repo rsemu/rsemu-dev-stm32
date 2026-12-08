@@ -186,12 +186,12 @@
 //! chapter, and the `GPIO_TypeDef` in ST CMSIS `stm32u585xx.h` (Apache-2.0)
 //! for the offsets. No emulator source of any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::BusError;

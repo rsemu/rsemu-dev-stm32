@@ -17,7 +17,7 @@ fn v2() -> Crc {
     Crc::build(Variant::V2)
 }
 
-fn read(d: &Crc, offset: u64, len: usize) -> core::result::Result<u32, BusError> {
+fn read(d: &Crc, offset: u64, len: usize) -> ::core::result::Result<u32, BusError> {
     let mut buf = [0u8; 4];
     d.regs.read(offset, &mut buf[..len], MemAttrs::DEFAULT)?;
     Ok(u32::from_le_bytes(buf))

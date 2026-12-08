@@ -220,12 +220,12 @@
 //!
 //! `no_std + alloc`, no `unsafe`, no dependencies.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -498,16 +498,16 @@ impl Shared {
             channels,
             requests,
             state: Mutex::with_rank(LockRank::DEVICE, State::reset()),
-            ch: core::array::from_fn(|_| Mutex::with_rank(LockRank::WIRE, None)),
-            evt: core::array::from_fn(|_| Mutex::with_rank(LockRank::WIRE, None)),
+            ch: ::core::array::from_fn(|_| Mutex::with_rank(LockRank::WIRE, None)),
+            evt: ::core::array::from_fn(|_| Mutex::with_rank(LockRank::WIRE, None)),
             irq: Mutex::with_rank(LockRank::WIRE, None),
             gate: ClockGate::new(),
             #[cfg(feature = "dev-stm32-dma")]
             prompts: Mutex::with_rank(LockRank::WIRE, alloc::vec![None; MAX_CHANNELS]),
             #[cfg(feature = "dev-stm32-dma")]
-            line_driven: core::array::from_fn(|_| AtomicBool::new(false)),
+            line_driven: ::core::array::from_fn(|_| AtomicBool::new(false)),
             #[cfg(feature = "dev-stm32-dma")]
-            line_on_demand: core::array::from_fn(|_| AtomicBool::new(false)),
+            line_on_demand: ::core::array::from_fn(|_| AtomicBool::new(false)),
         }
     }
 
@@ -659,7 +659,7 @@ impl Shared {
 
     /// The level each channel's request output should be driving.
     fn levels(&self, state: &State) -> [Level; MAX_CHANNELS] {
-        core::array::from_fn(|c| Level::from_bool(c < self.channels && state.forwarding[c]))
+        ::core::array::from_fn(|c| Level::from_bool(c < self.channels && state.forwarding[c]))
     }
 
     /// Whether the overrun interrupt should be asserted.
@@ -1177,7 +1177,7 @@ impl Shared {
 }
 
 impl WireSink for InputPin {
-    fn as_any(&self) -> Option<&dyn core::any::Any> {
+    fn as_any(&self) -> Option<&dyn ::core::any::Any> {
         Some(self)
     }
 

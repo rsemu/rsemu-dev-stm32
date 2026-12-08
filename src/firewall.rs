@@ -288,12 +288,12 @@
 //! cross-checked against ST's own CMSIS `FIREWALL_TypeDef`. No emulator source
 //! of any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::BusError;
@@ -627,7 +627,7 @@ impl Fast {
     fn new(snooped: [(u64, u64); 3]) -> Fast {
         Fast {
             mode: AtomicU8::new(FAST_DISABLED),
-            segments: core::array::from_fn(|_| [AtomicU64::new(u64::MAX), AtomicU64::new(0)]),
+            segments: ::core::array::from_fn(|_| [AtomicU64::new(u64::MAX), AtomicU64::new(0)]),
             snooped,
             #[cfg(test)]
             off: AtomicBool::new(false),

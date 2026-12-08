@@ -283,7 +283,7 @@
 //! would report, so there is no separate tap object:
 //!
 //! ```ignore
-//! use rsemu::core::space::{MemAttrs, MemOps, MemResult, Region};
+//! use rsemu_core::space::{MemAttrs, MemOps, MemResult, Region};
 //!
 //! /// An 8080-style panel on NE1 with D/CX on FMC_A16, sixteen data lines.
 //! #[derive(Debug)]
@@ -303,7 +303,7 @@
 //!     }
 //! }
 //!
-//! let machine = rsemu::machine::build(entry.name, entry.source, &registry, &options)?;
+//! let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)?;
 //! let bus = machine.space("fmcbus").expect("the board's external bus");
 //! bus.topology().map(Region::io("panel", 1 << 26, Arc::new(Panel::new())), 0)?;
 //! ```
@@ -394,11 +394,11 @@
 //! (`SDCMR.MRD`) the manual is followed. No emulator, HAL or driver source of
 //! any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -868,7 +868,7 @@ impl fmt::Debug for Registers {
 
 impl Registers {
     /// Read the register at `offset`.
-    fn read_register(&self, offset: u64) -> core::result::Result<u32, BusError> {
+    fn read_register(&self, offset: u64) -> ::core::result::Result<u32, BusError> {
         let state = self.state.lock();
         Ok(match offset {
             0x00..=0x1c => {
@@ -925,7 +925,7 @@ impl Registers {
     }
 
     /// Read an SDRAM controller register, an F42x's.
-    fn read_sdram(&self, state: &State, offset: u64) -> core::result::Result<u32, BusError> {
+    fn read_sdram(&self, state: &State, offset: u64) -> ::core::result::Result<u32, BusError> {
         if !self.variant.has_sdram() {
             return Err(BusError::BadAccess);
         }
@@ -1288,7 +1288,7 @@ impl SdramWindow {
         &self,
         offset: u64,
         len: usize,
-        mut f: impl FnMut(&RamStore, u64, core::ops::Range<usize>) -> MemResult,
+        mut f: impl FnMut(&RamStore, u64, ::core::ops::Range<usize>) -> MemResult,
     ) -> MemResult {
         let Some(store) = self.regs.sdram[self.bank].as_deref() else {
             return Ok(());

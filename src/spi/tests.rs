@@ -67,7 +67,7 @@ struct Harness {
     spi: Stm32Spi,
     regs: Arc<dyn MemOps>,
     bus: Arc<SpiBus>,
-    now: core::cell::Cell<u64>,
+    now: ::core::cell::Cell<u64>,
 }
 
 fn harness(link: Link) -> Harness {
@@ -83,7 +83,7 @@ fn harness_with(variant: Variant, link: Link) -> Harness {
         spi,
         regs,
         bus,
-        now: core::cell::Cell::new(0),
+        now: ::core::cell::Cell::new(0),
     }
 }
 

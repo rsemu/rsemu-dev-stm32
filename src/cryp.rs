@@ -152,11 +152,11 @@
 //!
 //! `no_std + alloc`, no `unsafe`; `purecrypto` for the block ciphers.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::fmt;
 
 use purecrypto::cipher::{Aes128, Aes192, Aes256, BlockCipher, BlockCipher64, Des, TdesEde3};
 
@@ -563,7 +563,7 @@ impl State {
 
     /// The AES key's word range in `K0LR`..`K3RR` (Table 291), or `None` for
     /// the reserved `KEYSIZE = 11`.
-    fn aes_key_range(&self) -> Option<core::ops::Range<usize>> {
+    fn aes_key_range(&self) -> Option<::core::ops::Range<usize>> {
         match (self.cr >> CR_KEYSIZE_SHIFT) & 0x3 {
             0 => Some(4..8),
             1 => Some(2..8),
@@ -1000,7 +1000,7 @@ impl Registers {
         }
     }
 
-    fn read_register(&self, offset: u64, debug: bool) -> core::result::Result<u32, BusError> {
+    fn read_register(&self, offset: u64, debug: bool) -> ::core::result::Result<u32, BusError> {
         let mut s = self.state.lock();
         let value = match offset {
             R_CR => s.cr & CR_MASK,

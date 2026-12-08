@@ -110,13 +110,13 @@
 //! `purecrypto`'s `bignum`. No emulator, HAL, LL or driver source was
 //! consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use purecrypto::bignum::{BoxedMontModulus, BoxedUint, inv_mod_boxed};
 

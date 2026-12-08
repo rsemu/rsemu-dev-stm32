@@ -266,12 +266,12 @@
 //! current addresses, the flags — is untouched and the transfer goes on from
 //! there, since removing a clock is not a reset.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -686,17 +686,19 @@ impl Shared {
             variant,
             units: variant.units(),
             state: Mutex::with_rank(LockRank::DEVICE, State::reset(variant)),
-            held: core::array::from_fn(|_| core::array::from_fn(|_| AtomicBool::new(false))),
-            pending: core::array::from_fn(|_| core::array::from_fn(|_| AtomicBool::new(false))),
-            peer: core::array::from_fn(|_| Mutex::with_rank(LockRank::LEAF, None)),
-            irq: core::array::from_fn(|_| Mutex::with_rank(LockRank::WIRE, None)),
+            held: ::core::array::from_fn(|_| ::core::array::from_fn(|_| AtomicBool::new(false))),
+            pending: ::core::array::from_fn(|_| ::core::array::from_fn(|_| AtomicBool::new(false))),
+            peer: ::core::array::from_fn(|_| Mutex::with_rank(LockRank::LEAF, None)),
+            irq: ::core::array::from_fn(|_| Mutex::with_rank(LockRank::WIRE, None)),
             bus: Mutex::with_rank(LockRank::LEAF, None),
             gate: ClockGate::new(),
             prompt: AtomicBool::new(false),
-            driven: core::array::from_fn(|_| core::array::from_fn(|_| AtomicBool::new(false))),
-            on_demand: core::array::from_fn(|_| core::array::from_fn(|_| AtomicBool::new(false))),
+            driven: ::core::array::from_fn(|_| ::core::array::from_fn(|_| AtomicBool::new(false))),
+            on_demand: ::core::array::from_fn(|_| {
+                ::core::array::from_fn(|_| AtomicBool::new(false))
+            }),
             routers: Mutex::with_rank(LockRank::LEAF, alloc::vec![None; MAX_UNITS * SLOTS]),
-            has_peer: core::array::from_fn(|_| AtomicBool::new(false)),
+            has_peer: ::core::array::from_fn(|_| AtomicBool::new(false)),
             serving: AtomicBool::new(false),
         }
     }
@@ -1697,8 +1699,8 @@ enum Target {
     Routed(Arc<dyn Fn() + Send + Sync>),
 }
 
-impl core::fmt::Debug for OnDemand {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl ::core::fmt::Debug for OnDemand {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         let what = match self.target {
             Target::Controller(_) => "controller",
             Target::Routed(_) => "routed",
@@ -1796,7 +1798,7 @@ impl WireSink for RequestPin {
             .set_request(self.unit, self.slot, self.drivers.resolve(Resolve::Or));
     }
 
-    fn as_any(&self) -> Option<&dyn core::any::Any> {
+    fn as_any(&self) -> Option<&dyn ::core::any::Any> {
         Some(self)
     }
 }

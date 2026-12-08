@@ -146,12 +146,12 @@
 //! `boot0` is an input for the BOOT0 pin, and a property for a board that
 //! straps it.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses};
 use crate::core::device::{
@@ -962,7 +962,7 @@ impl Shared {
         let protected = self.protected();
         let work = {
             let mut state = self.state.lock();
-            let frame = core::mem::take(&mut state.rx);
+            let frame = ::core::mem::take(&mut state.rx);
             let decision = self.decide(&mut state, &frame, protected);
             state.stage = decision.next;
             state.queue(decision.reply);
@@ -1136,7 +1136,7 @@ impl I2cSlave for Shared {
                 return;
             }
             let now = self.now(&state);
-            if !core::mem::take(&mut state.presented) {
+            if !::core::mem::take(&mut state.presented) {
                 return;
             }
             if let Some(left) = state.window {

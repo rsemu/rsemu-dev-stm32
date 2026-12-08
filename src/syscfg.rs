@@ -232,12 +232,12 @@
 //! [`AddressSpace::topology`]: crate::core::space::AddressSpace::topology
 //! [`AddressSpace::try_topology`]: crate::core::space::AddressSpace::try_topology
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::BusError;
@@ -1780,7 +1780,7 @@ impl Registers {
             .iter()
             .filter_map(Weak::upgrade)
             .any(|other| {
-                !core::ptr::eq(other.as_ref(), pin)
+                !::core::ptr::eq(other.as_ref(), pin)
                     && other.port == pin.port
                     && other.pin == pin.pin
                     && other.inputs.resolve(Resolve::Or).is_high()

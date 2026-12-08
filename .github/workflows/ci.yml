@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    # fmt, clippy, tests, the no_std gate, wasm, cross-target checks, the
+    # dependency policy and docs: shared by every rsemu crate.
+    uses: rsemu/.github/.github/workflows/crate-ci.yml@master
+    with:
+      no-std-features: dev-stm32
+      extra-checks: |
+        python3 scripts/gen-stm32l4-machines.py --check machines
+        python3 scripts/gen-stm32f4-machines.py --check machines
+        python3 scripts/gen-stm32u5-machines.py --check machines
+

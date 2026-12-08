@@ -182,13 +182,13 @@
 //! controller's own panel. `st.dsi` names it (`ltdc = ltdc`) and streams it
 //! or sends it as memory writes.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -1593,7 +1593,7 @@ impl Device for Ltdc {
                 shared: Arc::clone(&self.shared),
             }));
             crate::core::device::Export::Opaque(
-                Arc::new(port) as Arc<dyn core::any::Any + Send + Sync>
+                Arc::new(port) as Arc<dyn ::core::any::Any + Send + Sync>
             )
         })
     }

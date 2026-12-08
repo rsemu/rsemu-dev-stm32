@@ -576,12 +576,12 @@
 //! busy, which is how `BSY` is polled — and a debug access neither stalls nor
 //! completes anything.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind,
@@ -5487,13 +5487,13 @@ impl FlashPort {
     /// # Errors
     ///
     /// [`PortError::OutOfRange`] past the end of the array.
-    pub fn read(&self, offset: u64, dst: &mut [u8]) -> core::result::Result<(), PortError> {
+    pub fn read(&self, offset: u64, dst: &mut [u8]) -> ::core::result::Result<(), PortError> {
         self.check(offset, dst.len() as u64)?;
         let _ = self.shared.array.read_at(offset, dst);
         Ok(())
     }
 
-    fn check(&self, offset: u64, len: u64) -> core::result::Result<(), PortError> {
+    fn check(&self, offset: u64, len: u64) -> ::core::result::Result<(), PortError> {
         match offset.checked_add(len) {
             Some(end) if end <= self.shared.size => Ok(()),
             _ => Err(PortError::OutOfRange),
@@ -5511,7 +5511,7 @@ impl FlashPort {
     ///
     /// [`PortError::OutOfRange`], [`PortError::Busy`] or
     /// [`PortError::NotErased`].
-    pub fn program(&self, offset: u64, bytes: &[u8]) -> core::result::Result<(), PortError> {
+    pub fn program(&self, offset: u64, bytes: &[u8]) -> ::core::result::Result<(), PortError> {
         self.check(offset, bytes.len() as u64)?;
         let state = self.shared.state.lock();
         if self.shared.busy(&state) {
@@ -5551,7 +5551,7 @@ impl FlashPort {
     /// # Errors
     ///
     /// [`PortError::OutOfRange`] or [`PortError::Busy`].
-    pub fn erase_page(&self, page: u64) -> core::result::Result<bool, PortError> {
+    pub fn erase_page(&self, page: u64) -> ::core::result::Result<bool, PortError> {
         let len = self.page_size();
         let offset = page.checked_mul(len).ok_or(PortError::OutOfRange)?;
         self.check(offset, len)?;
@@ -5572,7 +5572,7 @@ impl FlashPort {
     ///
     /// [`PortError::Protected`] while any `WRP` or `PCROP` area is armed,
     /// or [`PortError::Busy`].
-    pub fn mass_erase(&self) -> core::result::Result<(), PortError> {
+    pub fn mass_erase(&self) -> ::core::result::Result<(), PortError> {
         let state = self.shared.state.lock();
         if self.shared.busy(&state) {
             return Err(PortError::Busy);
@@ -5885,7 +5885,7 @@ impl Device for Flash {
             return None;
         }
         self.port()
-            .map(|port| Export::Opaque(Arc::new(port) as Arc<dyn core::any::Any + Send + Sync>))
+            .map(|port| Export::Opaque(Arc::new(port) as Arc<dyn ::core::any::Any + Send + Sync>))
     }
 
     fn is_lazy(&self) -> bool {

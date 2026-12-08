@@ -307,12 +307,12 @@
 //! (Apache-2.0) for the H7, as in "The H7". No
 //! emulator source of any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -1133,7 +1133,7 @@ impl Registers {
 
     /// Read one register. Only `DR` has a side effect, and only when `debug`
     /// is false.
-    fn read_register(&self, offset: u64, debug: bool) -> core::result::Result<u32, BusError> {
+    fn read_register(&self, offset: u64, debug: bool) -> ::core::result::Result<u32, BusError> {
         let mut state = self.state.lock();
         let h7 = self.config.variant == Variant::H7;
         if offset >= COMMON_BASE {
@@ -1203,7 +1203,7 @@ impl Registers {
         i: usize,
         offset: u64,
         debug: bool,
-    ) -> core::result::Result<u32, BusError> {
+    ) -> ::core::result::Result<u32, BusError> {
         let adc = &state.adc[i];
         Ok(match offset {
             R_ISR => adc.isr,

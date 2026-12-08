@@ -229,12 +229,12 @@
 //! ST **RM0351** §31–§34 is the same map on an L4. No emulator source of any
 //! licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -1115,7 +1115,7 @@ struct RegsCell {
 /// [`RegsCell::read`]'s guard: the registers, to look at.
 struct Reading<'a>(MutexGuard<'a, Regs>);
 
-impl core::ops::Deref for Reading<'_> {
+impl ::core::ops::Deref for Reading<'_> {
     type Target = Regs;
 
     fn deref(&self) -> &Regs {
@@ -2144,8 +2144,8 @@ impl Shared {
             // Not counted: no level depends on a pulse that is about to be
             // sent, and with them taken the registers say there is none.
             let mut regs = self.regs.quiet();
-            let trgo = core::mem::take(&mut regs.trgo_pulses);
-            let dma = core::mem::take(&mut regs.dma_pending);
+            let trgo = ::core::mem::take(&mut regs.trgo_pulses);
+            let dma = ::core::mem::take(&mut regs.dma_pending);
             (self.levels(&regs), trgo, dma, self.regs.epoch())
         };
         let (links, generation, alone) = {

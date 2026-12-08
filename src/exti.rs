@@ -249,12 +249,12 @@
 //! `stm32wb55xx.h`/`stm32wb35xx.h` v1.12.4 (Apache-2.0) for the WB. No
 //! emulator source of any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::BusError;
@@ -583,7 +583,7 @@ impl Registers {
             // request is the peripheral's level through `CPUIMR` (RM0433
             // §20.3.1, §20.3.3: "the interrupt pending status is provided by
             // the peripheral generating the event").
-            Variant::H7 => core::array::from_fn(|b| {
+            Variant::H7 => ::core::array::from_fn(|b| {
                 state.pr[b] | (state.input[b] & self.direct[b] & state.imr[b])
             }),
         }
@@ -1226,7 +1226,7 @@ impl Exti {
     /// configurable and direct ones `stm32h743xx.h`'s masks name.
     #[must_use]
     pub fn h7() -> Exti {
-        let direct = core::array::from_fn(|b| H7_IMR_BITS[b] & !H7_CONFIG[b]);
+        let direct = ::core::array::from_fn(|b| H7_IMR_BITS[b] & !H7_CONFIG[b]);
         Exti::build(Variant::H7, H7_LINES, 0, [0; BANKS], direct)
     }
 
@@ -1312,7 +1312,7 @@ impl Exti {
             Variant::Wb => [WB_CONFIG[0] | direct[0], WB_CONFIG[1] | direct[1], 0],
             // An H7's lines are the ones with a mask bit.
             Variant::H7 => H7_IMR_BITS,
-            _ => core::array::from_fn(|b| bank_mask(lines, b as u32)),
+            _ => ::core::array::from_fn(|b| bank_mask(lines, b as u32)),
         };
         let regs = Arc::new(Registers {
             state: Mutex::with_rank(LockRank::DEVICE, State::default()),
@@ -1320,7 +1320,7 @@ impl Exti {
             valid,
             // A reserved one outside the lines the part has would read back as
             // a line that does not exist.
-            imr_ones: core::array::from_fn(|b| imr_ones[b] & valid[b]),
+            imr_ones: ::core::array::from_fn(|b| imr_ones[b] & valid[b]),
             imr_rw,
             lines,
             ports,

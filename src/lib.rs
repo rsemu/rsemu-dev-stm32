@@ -90,6 +90,110 @@
 //!
 //! [`machines/stm32f407.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/stm32f407.machine
 
+#![cfg(any(
+    feature = "dev-stm32",
+    feature = "dev-stm32-dma",
+    feature = "dev-stm32-dma2d",
+    feature = "dev-stm32-ltdc",
+    feature = "dev-stm32-dsi",
+    feature = "dev-stm32-dmamux",
+    feature = "dev-stm32-sdmmc",
+    feature = "dev-stm32-sdio",
+    feature = "dev-stm32-spi",
+    feature = "dev-stm32-spi-h7",
+    feature = "dev-stm32-octospi",
+    feature = "dev-stm32-quadspi",
+    feature = "dev-stm32-i2c",
+    feature = "dev-stm32-i2c-v2",
+    feature = "dev-stm32-tim",
+    feature = "dev-stm32-exti",
+    feature = "dev-stm32-firewall",
+    feature = "dev-stm32-gtzc",
+    feature = "dev-stm32-gpdma",
+    feature = "dev-stm32-wdg",
+    feature = "dev-stm32-dbgmcu",
+    feature = "dev-stm32-crc",
+    feature = "dev-stm32-fmc",
+    feature = "dev-stm32-usbfs",
+    feature = "dev-stm32-hash",
+    feature = "dev-stm32-cryp",
+    feature = "dev-stm32-saes",
+    feature = "dev-stm32-aes",
+    feature = "dev-stm32-pka",
+    feature = "dev-stm32-flash",
+    feature = "dev-stm32-flash-h7",
+    feature = "dev-stm32-flash-f0",
+    feature = "dev-stm32-rcc",
+    feature = "dev-stm32-rcc-f0",
+    feature = "dev-stm32-pwr",
+    feature = "dev-stm32-icache",
+    feature = "dev-stm32-rtc",
+    feature = "dev-stm32-tamp",
+    feature = "dev-stm32-rng",
+    feature = "dev-stm32-ipcc",
+    feature = "dev-stm32-hsem",
+    feature = "dev-stm32-crs",
+    feature = "dev-stm32-adc",
+    feature = "dev-stm32-tsc",
+    feature = "dev-stm32-wb-cpu2",
+    feature = "machine-spi-flash"
+))]
+#![cfg_attr(not(feature = "std"), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+extern crate alloc;
+
+// Path-preserving imports (rsemu docs/split/design.md §1.1). The code here
+// moved out of the rsemu monolith and still names `crate::core::…`,
+// `crate::dev::…` and so on; these resolve those paths to the crates that
+// hold them now. Transitional: the paths can be rewritten to the direct form
+// at leisure.
+#[allow(unused_imports)]
+use rsemu_bus as bus;
+#[allow(unused_imports)]
+use rsemu_core as core;
+#[allow(unused_imports)]
+use rsemu_core::host;
+#[allow(unused_imports)]
+use rsemu_core::machine;
+#[cfg(test)]
+#[allow(unused_imports)]
+use rsemu_ir as ir;
+#[cfg(test)]
+#[allow(unused_imports)]
+use rsemu_jit as jit;
+#[allow(unused_imports)]
+pub(crate) mod cpu {
+    #[cfg(feature = "rsemu-cpu-arm")]
+    pub(crate) use rsemu_cpu_arm as arm;
+    #[cfg(feature = "rsemu-cpu-riscv")]
+    pub(crate) use rsemu_cpu_riscv as riscv;
+}
+#[allow(unused_imports)]
+pub(crate) mod dev {
+    pub(crate) use crate as stm32;
+    pub(crate) use rsemu_core::dev::*;
+    pub(crate) use rsemu_core::dt::fdt;
+    #[cfg(feature = "rsemu-dev-display")]
+    pub(crate) use rsemu_dev_display as display;
+    #[cfg(feature = "rsemu-dev-display")]
+    pub(crate) use rsemu_dev_display::*;
+    #[cfg(feature = "rsemu-dev-periph")]
+    pub(crate) use rsemu_dev_periph as periph;
+    #[cfg(feature = "rsemu-dev-periph")]
+    pub(crate) use rsemu_dev_periph::*;
+    #[cfg(feature = "rsemu-dev-secure")]
+    pub(crate) use rsemu_dev_secure as secure;
+    #[cfg(feature = "rsemu-dev-secure")]
+    pub(crate) use rsemu_dev_secure::*;
+    #[cfg(feature = "rsemu-dev-storage")]
+    pub(crate) use rsemu_dev_storage as storage;
+    #[cfg(feature = "rsemu-dev-storage")]
+    pub(crate) use rsemu_dev_storage::*;
+    #[cfg(feature = "rsemu-dev-usb")]
+    pub(crate) use rsemu_dev_usb as usb;
+}
+
 pub mod gate;
 pub mod master;
 pub mod secrets;

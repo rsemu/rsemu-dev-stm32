@@ -79,12 +79,12 @@
 //! v1.7.5, Apache-2.0). No emulator source of any licence was consulted
 //! (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::ToString;
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::spi::{ChipSelect, Format, Lines, SpiBus, SpiSlave, buses};
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};

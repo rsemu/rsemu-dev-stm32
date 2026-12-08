@@ -192,11 +192,11 @@
 //!
 //! `no_std + alloc`, no `unsafe`, no dependencies.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -1121,7 +1121,7 @@ impl Registers {
         }
     }
 
-    fn read_register(&self, offset: u64) -> core::result::Result<u32, BusError> {
+    fn read_register(&self, offset: u64) -> ::core::result::Result<u32, BusError> {
         let state = self.state.lock();
         match offset {
             R_CR => {
