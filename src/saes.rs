@@ -125,11 +125,11 @@
 //! block cipher and SHA-256 are `purecrypto`'s. No emulator, HAL, LL or TF-M
 //! source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
-use core::fmt;
 
 use purecrypto::cipher::{Aes128, Aes256, BlockCipher};
 use purecrypto::hash::{Digest, Sha256};
@@ -431,7 +431,7 @@ fn to_block(words: &[u32; 4]) -> [u8; 16] {
 }
 
 fn from_block(b: &[u8; 16]) -> [u32; 4] {
-    core::array::from_fn(|i| {
+    ::core::array::from_fn(|i| {
         u32::from_be_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]])
     })
 }
@@ -556,7 +556,7 @@ impl Shared {
             KEYSEL_BHK => bhk(),
             KEYSEL_XOR => bhk().map(|b| {
                 let d = self.dhuk(state, attrs);
-                core::array::from_fn(|i| d[i] ^ b[i])
+                ::core::array::from_fn(|i| d[i] ^ b[i])
             }),
             KEYSEL_TEST => Some([0xa5a5_a5a5; 8]),
             _ => None,

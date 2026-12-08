@@ -104,7 +104,7 @@ impl Rig {
     }
 
     fn sent(&self) -> Vec<Packet> {
-        core::mem::take(&mut *self.link.packets.lock())
+        ::core::mem::take(&mut *self.link.packets.lock())
     }
 }
 

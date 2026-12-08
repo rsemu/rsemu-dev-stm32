@@ -157,12 +157,12 @@
 //! register structures and every bit position. No emulator, HAL, LL or TF-M
 //! source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
 use crate::core::error::{BusError, Error, Result};
@@ -923,7 +923,7 @@ impl Shared {
         let secure = self.secure(attrs);
         let privileged = Self::privileged(attrs);
         // The Secure-only check every Secure-privileged register shares.
-        let sp = |flag: Flag| -> core::result::Result<(), Option<Flag>> {
+        let sp = |flag: Flag| -> ::core::result::Result<(), Option<Flag>> {
             if !secure {
                 Err(Some(flag))
             } else if !privileged {
@@ -1224,7 +1224,7 @@ impl Gate {
         offset: u64,
         len: usize,
         attrs: MemAttrs,
-    ) -> core::result::Result<bool, BusError> {
+    ) -> ::core::result::Result<bool, BusError> {
         match self.judge(offset, len, attrs) {
             Verdict::Pass => Ok(true),
             Verdict::Silent => Ok(false),

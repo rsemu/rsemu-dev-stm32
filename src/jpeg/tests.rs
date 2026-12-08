@@ -233,7 +233,7 @@ impl Image {
 fn reference_idct(f: &[f64; 64]) -> [u8; 64] {
     let c = |u: usize| {
         if u == 0 {
-            core::f64::consts::FRAC_1_SQRT_2
+            ::core::f64::consts::FRAC_1_SQRT_2
         } else {
             1.0
         }
@@ -247,8 +247,8 @@ fn reference_idct(f: &[f64; 64]) -> [u8; 64] {
                     s += c(u)
                         * c(v)
                         * f[v * 8 + u]
-                        * libm_cos((2 * x + 1) as f64 * u as f64 * core::f64::consts::PI / 16.0)
-                        * libm_cos((2 * y + 1) as f64 * v as f64 * core::f64::consts::PI / 16.0);
+                        * libm_cos((2 * x + 1) as f64 * u as f64 * ::core::f64::consts::PI / 16.0)
+                        * libm_cos((2 * y + 1) as f64 * v as f64 * ::core::f64::consts::PI / 16.0);
                 }
             }
             let v = s / 4.0 + 128.0;
@@ -265,9 +265,9 @@ fn reference_idct(f: &[f64; 64]) -> [u8; 64] {
 
 /// `cos`, without `std`: a Taylor series after reducing into [-π, π].
 fn libm_cos(x: f64) -> f64 {
-    let tau = 2.0 * core::f64::consts::PI;
+    let tau = 2.0 * ::core::f64::consts::PI;
     let mut x = x % tau;
-    if x > core::f64::consts::PI {
+    if x > ::core::f64::consts::PI {
         x -= tau;
     }
     let (mut term, mut sum) = (1.0, 1.0);

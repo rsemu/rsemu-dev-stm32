@@ -119,13 +119,13 @@
 //! emulator source of any licence was consulted
 //! (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
 use crate::core::error::{BusError, Error, Result};
@@ -548,7 +548,7 @@ impl Shared {
 
     /// Bank `n`'s running operation finishes at `at`; the queued one starts.
     fn complete(&self, state: &mut State, n: usize, at: u64) {
-        let op = core::mem::replace(&mut state.banks[n].busy, Op::Idle);
+        let op = ::core::mem::replace(&mut state.banks[n].busy, Op::Idle);
         state.banks[n].done_at = NO_DEADLINE;
         match op {
             Op::Idle => {}
@@ -578,7 +578,7 @@ impl Shared {
                 state.banks[n].sr |= SR_EOP;
             }
         }
-        let next = core::mem::replace(&mut state.banks[n].queued, Op::Idle);
+        let next = ::core::mem::replace(&mut state.banks[n].queued, Op::Idle);
         if next != Op::Idle {
             self.begin(state, n, next, at);
         }
@@ -1276,7 +1276,7 @@ impl Device for FlashH7 {
             fresh.boot4_cur = state.boot4_cur;
             fresh.boot4_prg = state.boot4_cur;
             fresh.banks = [state.banks[0].reset(), state.banks[1].reset()];
-            fresh.poisoned = core::mem::take(&mut state.poisoned);
+            fresh.poisoned = ::core::mem::take(&mut state.poisoned);
             *state = fresh;
             self.shared.republish(&state);
         }

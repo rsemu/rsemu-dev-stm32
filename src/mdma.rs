@@ -100,12 +100,12 @@
 //!
 //! No emulator, driver or HAL source was consulted (ROADMAP.md §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};

@@ -1841,7 +1841,7 @@ fn a_frame_reaches_the_part_as_the_token_it_samples_out_of_it() {
     let part = Part::new(&[]);
     let usart = on_wire(Arc::clone(&part) as Arc<dyn SwiSlave>, SWI_BRR);
     assert_eq!(swi_send(&usart, &[0x7f, 0x7d, 0x00]), [0x7f, 0x7d, 0x00]);
-    let heard = core::mem::take(&mut *part.heard.lock());
+    let heard = ::core::mem::take(&mut *part.heard.lock());
     assert_eq!(heard[0].0, Token::ONE);
     assert_eq!(heard[1].0, Token::ZERO);
     // The stock wake: 0x00 at the token rate, eight bit times low.
@@ -1851,7 +1851,7 @@ fn a_frame_reaches_the_part_as_the_token_it_samples_out_of_it() {
     // rsemu #75: "At 115200 baud, a 0x7F frame is not a valid token."
     let usart = on_wire(Arc::clone(&part) as Arc<dyn SwiSlave>, SWI_BRR * 2);
     let _ = swi_send(&usart, &[0x7f]);
-    let heard = core::mem::take(&mut *part.heard.lock());
+    let heard = ::core::mem::take(&mut *part.heard.lock());
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].0.bit(), None, "{:?}", heard[0].0);
 }

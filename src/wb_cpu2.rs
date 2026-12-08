@@ -216,6 +216,7 @@
 
 mod ble;
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
@@ -223,7 +224,6 @@ use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
@@ -368,7 +368,7 @@ enum Stop {
     Retry,
 }
 
-type Step<T> = core::result::Result<T, Stop>;
+type Step<T> = ::core::result::Result<T, Stop>;
 
 /// Byte- and word-level access to the space CPU2 masters.
 trait Port {
@@ -1342,7 +1342,7 @@ impl Shared {
                 }
             }
             (
-                core::mem::take(&mut engine.fresh),
+                ::core::mem::take(&mut engine.fresh),
                 engine.next_wake(now),
                 retry,
             )
@@ -1726,7 +1726,7 @@ impl Device for WbCpu2 {
             let mut e = s.engine.lock();
             let mut fresh = e.clone();
             fresh.load(r)?;
-            fresh.notes = core::mem::take(&mut e.notes);
+            fresh.notes = ::core::mem::take(&mut e.notes);
             *e = fresh;
         }
         s.tick.store(tick, Ordering::Relaxed);

@@ -39,10 +39,10 @@
 //! 0 — the factory state), and `WRPR` is `0xFFFF_FFFF` (nothing
 //! write-protected). `OPTPG`/`OPTER` are accepted and change nothing.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
 use crate::core::error::{BusError, Error, Result};

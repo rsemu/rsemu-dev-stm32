@@ -139,7 +139,7 @@ const SP38A_PT: &str = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac
 
 #[test]
 fn sp_800_38a_f_2_1_cbc_and_its_iv_chains() {
-    let iv: [u8; 16] = core::array::from_fn(|i| i as u8);
+    let iv: [u8; 16] = ::core::array::from_fn(|i| i as u8);
     let ct = hex("7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2");
     let key = hex(SP38A_KEY);
     assert_eq!(

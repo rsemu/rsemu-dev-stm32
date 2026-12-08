@@ -166,12 +166,12 @@
 //! ST's STMTouch library was not read; no emulator source of any licence was
 //! consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -549,7 +549,7 @@ pub mod touch {
     ///
     /// # Errors
     ///
-    /// [`crate::Error::Config`] if another kind of host object holds the name.
+    /// [`crate::core::Error::Config`] if another kind of host object holds the name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Electrodes>> {
         hosts.open(KIND, name, Electrodes::new)
     }
@@ -619,7 +619,7 @@ pub mod touch {
         }))
     }
 
-    fn make_sink(object: &Arc<dyn core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
+    fn make_sink(object: &Arc<dyn ::core::any::Any + Send + Sync>) -> Option<Arc<dyn InputSink>> {
         Some(sink(&Arc::clone(object).downcast::<Electrodes>().ok()?))
     }
 }

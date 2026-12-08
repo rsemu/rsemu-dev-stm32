@@ -33,7 +33,7 @@ fn big(hex: &str) -> Big {
     };
     let bytes: Vec<u8> = padded
         .chunks(2)
-        .map(|c| u8::from_str_radix(core::str::from_utf8(c).unwrap(), 16).unwrap())
+        .map(|c| u8::from_str_radix(::core::str::from_utf8(c).unwrap(), 16).unwrap())
         .collect();
     Big::from_be_bytes(&bytes)
 }

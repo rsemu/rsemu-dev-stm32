@@ -4,9 +4,9 @@
 
 use super::*;
 
+use ::core::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 use alloc::string::ToString;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 
 use crate::core::space::RegionKind;
 use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};

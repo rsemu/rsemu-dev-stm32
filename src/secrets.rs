@@ -62,7 +62,7 @@ impl DeviceSecrets {
         if self.blocked.load(Ordering::Relaxed) {
             return None;
         }
-        Some(core::array::from_fn(|i| {
+        Some(::core::array::from_fn(|i| {
             self.bhk[i].load(Ordering::Relaxed)
         }))
     }

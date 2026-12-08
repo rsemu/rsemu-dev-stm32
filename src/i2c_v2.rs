@@ -156,10 +156,10 @@
 //! than changing the bit period, so they are storage — a model that clocks in
 //! half periods has no sub-bit position for them to move.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
-use core::fmt;
 
 use crate::bus::i2c::wires::{
     ControllerWires, ControllerWiresState, MasterEvent, MasterOp, pin as line,

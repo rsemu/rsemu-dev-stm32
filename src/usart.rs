@@ -271,11 +271,11 @@
 //!
 //! [`machines/stm32f407.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/stm32f407.machine
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::bus::swi::{
     PS_PER_SECOND, SwiLink, TOKEN_FRAME_PS, TURNAROUND_NS, Token, UartFrame, receive,
@@ -1506,7 +1506,7 @@ impl Registers {
             state.line.rx = None;
             state.line.rx_free = frame_end;
             // Set with `RXNE`, as the part sets them (RM0351 Rev 11 §40.5.5).
-            state.sr |= core::mem::take(&mut state.line.rx_err);
+            state.sr |= ::core::mem::take(&mut state.line.rx_err);
             self.receive_frame(state, byte);
             self.arm_rto(state, frame_end);
             state.line.idle_at = now
@@ -1865,7 +1865,7 @@ impl Registers {
     /// `IDLE` set.
     fn idle_tick(&self) -> bool {
         let mut state = self.state.lock();
-        if core::mem::take(&mut state.heard) {
+        if ::core::mem::take(&mut state.heard) {
             return false;
         }
         if !state.idle_armed || !self.enabled(&state) || state.cr1 & CR1_RE == 0 {

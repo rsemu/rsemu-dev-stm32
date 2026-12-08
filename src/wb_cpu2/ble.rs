@@ -603,7 +603,7 @@ impl Gatt {
         uuid: &[u8],
         primary: bool,
         max: u8,
-    ) -> core::result::Result<u16, u8> {
+    ) -> ::core::result::Result<u16, u8> {
         if max == 0 {
             return Err(INVALID_PARAMS);
         }
@@ -640,7 +640,7 @@ impl Gatt {
     }
 
     /// Take `count` consecutive handles inside `service`'s range.
-    fn reserve(&mut self, service: u16, count: u16) -> core::result::Result<u16, u8> {
+    fn reserve(&mut self, service: u16, count: u16) -> ::core::result::Result<u16, u8> {
         let range = self.ranges.get_mut(&service).ok_or(INVALID_HANDLE)?;
         let first = u32::from(range.next);
         let last = first + u32::from(count) - 1;
@@ -676,7 +676,7 @@ impl Gatt {
         props: u8,
         variable: bool,
         records_limit: u16,
-    ) -> core::result::Result<u16, u8> {
+    ) -> ::core::result::Result<u16, u8> {
         if !self.ranges.contains_key(&service) {
             return Err(INVALID_HANDLE);
         }
@@ -746,7 +746,7 @@ impl Gatt {
     }
 
     /// The handle holding `decl`'s value.
-    fn value_of(&self, decl: u16) -> core::result::Result<u16, u8> {
+    fn value_of(&self, decl: u16) -> ::core::result::Result<u16, u8> {
         self.char_decl(decl).ok_or(INVALID_HANDLE)?;
         Ok(decl.wrapping_add(1))
     }
@@ -2144,7 +2144,7 @@ fn legacy_data(p: &[u8]) -> Option<Vec<u8>> {
 /// The AD structures in `data`, each `[len, type, …]` (Core Vol 3 Part C §11).
 fn ad_structures(data: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut at = 0;
-    core::iter::from_fn(move || {
+    ::core::iter::from_fn(move || {
         let len = usize::from(*data.get(at)?);
         if len == 0 {
             return None;

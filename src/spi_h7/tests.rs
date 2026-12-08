@@ -52,7 +52,7 @@ struct Harness {
     spi: Stm32SpiH7,
     regs: Arc<dyn MemOps>,
     bus: Arc<SpiBus>,
-    now: core::cell::Cell<u64>,
+    now: ::core::cell::Cell<u64>,
 }
 
 fn harness(fifo: u8) -> Harness {
@@ -71,7 +71,7 @@ fn harness(fifo: u8) -> Harness {
         spi,
         regs,
         bus,
-        now: core::cell::Cell::new(0),
+        now: ::core::cell::Cell::new(0),
     }
 }
 
@@ -618,7 +618,7 @@ fn u5_with_echo(fifo: u8, bits: u8) -> (Harness, Arc<Echo>) {
         spi,
         regs,
         bus,
-        now: core::cell::Cell::new(0),
+        now: ::core::cell::Cell::new(0),
     };
     (h, echo)
 }

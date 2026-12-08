@@ -119,10 +119,10 @@
 //! link models**, because [`crate::bus::i2c`] fixes the half-period count of
 //! every bus event and only the controller decides what a half period lasts.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
-use core::fmt;
 
 use crate::bus::i2c::wires::{
     ControllerWires, ControllerWiresState, MasterEvent, MasterOp, pin as line,

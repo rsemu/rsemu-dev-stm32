@@ -36,7 +36,7 @@ struct Probe {
 
 impl Probe {
     fn take(&self) -> Vec<Cycle> {
-        core::mem::take(&mut *self.seen.lock())
+        ::core::mem::take(&mut *self.seen.lock())
     }
 }
 
@@ -123,13 +123,13 @@ fn load_as(
     offset: u64,
     len: usize,
     attrs: MemAttrs,
-) -> core::result::Result<u32, BusError> {
+) -> ::core::result::Result<u32, BusError> {
     window(d)
         .read(offset, width(len), attrs)
         .map(|value| value as u32)
 }
 
-fn load(d: &Fmc, offset: u64, len: usize) -> core::result::Result<u32, BusError> {
+fn load(d: &Fmc, offset: u64, len: usize) -> ::core::result::Result<u32, BusError> {
     load_as(d, offset, len, MemAttrs::DEFAULT)
 }
 
@@ -675,7 +675,7 @@ fn round_trip(d: &Fmc) -> Fmc {
     restored
 }
 
-fn read_reg(d: &Fmc, offset: u64) -> core::result::Result<u32, BusError> {
+fn read_reg(d: &Fmc, offset: u64) -> ::core::result::Result<u32, BusError> {
     let mut buf = [0u8; 4];
     d.regs.read(offset, &mut buf, MemAttrs::DEFAULT)?;
     Ok(u32::from_le_bytes(buf))

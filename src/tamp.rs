@@ -145,12 +145,12 @@
 //! structure and bit positions. No emulator, HAL, LL or TF-M source was
 //! consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
@@ -467,7 +467,7 @@ impl Shared {
     fn settle(&self, after: After) {
         let (level, bhk, blocked) = {
             let state = self.state.lock();
-            let bhk: [u32; 8] = core::array::from_fn(|i| state.bkp[i]);
+            let bhk: [u32; 8] = ::core::array::from_fn(|i| state.bkp[i]);
             (state.irq(), bhk, state.blocked())
         };
         if after.erased {

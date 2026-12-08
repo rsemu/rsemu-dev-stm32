@@ -111,12 +111,12 @@
 //! register structures and bit positions. No emulator, HAL, LL or TF-M
 //! source was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -823,7 +823,7 @@ impl Shared {
             let widened = item[..sdw as usize]
                 .iter()
                 .copied()
-                .chain(core::iter::repeat(fill))
+                .chain(::core::iter::repeat(fill))
                 .take(ddw as usize);
             for b in widened {
                 ch.fifo[ch.fifo_len as usize] = b;

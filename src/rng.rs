@@ -191,11 +191,11 @@
 //! [`derive_seed`]: crate::core::rand::derive_seed
 //! [`RealizeCtx::path`]: crate::core::device::RealizeCtx::path
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
@@ -610,7 +610,7 @@ impl Registers {
     ///
     /// `debug` is honoured here rather than by the caller because `DR` is the
     /// one register in this block whose read is destructive.
-    fn read_register(&self, offset: u64, debug: bool) -> core::result::Result<u32, BusError> {
+    fn read_register(&self, offset: u64, debug: bool) -> ::core::result::Result<u32, BusError> {
         let mut state = self.state.lock();
         match offset {
             0x00 => Ok(state.cr & self.cr_mask()),

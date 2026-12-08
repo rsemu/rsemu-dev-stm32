@@ -10,8 +10,8 @@
 
 use super::*;
 
+use ::core::sync::atomic::{AtomicBool, Ordering};
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::core::props::Value;
 use crate::core::registry::Registry;

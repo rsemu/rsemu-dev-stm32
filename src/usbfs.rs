@@ -144,13 +144,13 @@
 //! kind of port does to the data lines during detection. No emulator source of
 //! any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::usb::{
     Completion, DataPid, DeviceAddress, LpmAttributes, LpmResponse, SetupPacket, Speed, Status,
@@ -1309,7 +1309,7 @@ impl Usbfs {
     /// Signal remote wakeup on the bus if a register write asked for it.
     /// Called with **no lock held**: it reaches the fabric.
     fn flush_wakeup(&self) {
-        let due = core::mem::replace(&mut self.state.lock().wakeup_due, false);
+        let due = ::core::mem::replace(&mut self.state.lock().wakeup_due, false);
         if due && self.is_attached() {
             self.bus.signal_remote_wakeup(self.port);
         }

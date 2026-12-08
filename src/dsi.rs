@@ -99,6 +99,7 @@
 //! `stm32f469xx.h`'s does, so the one class serves both: at `DSI_BASE`
 //! 0x50000000 there, on `DSI_IRQn` 123.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::format;
@@ -106,7 +107,6 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::dsi::{
     ColorCoding, DataType, DsiPeripheral, DsiPort, Packet, PixelSource, Response, SourcePort,

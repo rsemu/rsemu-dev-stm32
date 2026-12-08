@@ -97,10 +97,10 @@
 //! ST **RM0351** rev 9 §14 for the programmable one. No emulator source of
 //! any licence was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -352,7 +352,7 @@ impl fmt::Debug for Registers {
 
 impl Registers {
     /// Read `len` bytes at `offset`.
-    fn read_register(&self, offset: u64, len: usize) -> core::result::Result<u32, BusError> {
+    fn read_register(&self, offset: u64, len: usize) -> ::core::result::Result<u32, BusError> {
         let state = self.state.lock();
         match offset {
             // `DR` is a whole register on the fixed block; the programmable

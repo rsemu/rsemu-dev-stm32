@@ -349,12 +349,12 @@
 //!   `EXTSCR`'s `CRPF`, have no source. They read zero
 //!   and their clear bits work.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::device::{
     Device, DeviceClass, MachineReset, PropertySpec, RealizeCtx, ResetKind, SinkPin,
