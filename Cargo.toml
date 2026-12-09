@@ -34,7 +34,7 @@ exclude = [
 ]
 
 [dependencies]
-rsemu-core = { version = "0.1", default-features = false }
+rsemu-core = { version = "0.1.1", default-features = false }
 rsemu-bus = { version = "0.1", default-features = false }
 rsemu-cpu-riscv = { version = "0.1", default-features = false, optional = true }
 rsemu-cpu-arm = { version = "0.1", default-features = false, optional = true }
