@@ -1,5 +1,10 @@
 # rsemu-dev-stm32
 
+[![CI](https://github.com/rsemu/rsemu-dev-stm32/actions/workflows/ci.yml/badge.svg)](https://github.com/rsemu/rsemu-dev-stm32/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/rsemu-dev-stm32.svg)](https://crates.io/crates/rsemu-dev-stm32)
+[![docs.rs](https://img.shields.io/docsrs/rsemu-dev-stm32)](https://docs.rs/rsemu-dev-stm32)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 STM32 microcontrollers peripherals and boards for the rsemu emulator.
 
 Part of [rsemu](https://github.com/rsemu/rsemu), a multiplatform emulator in
