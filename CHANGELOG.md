@@ -10,6 +10,50 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.0](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.1.0...v0.2.0) - 2026-12-11
+
+### Added
+
+- *(machine)* map the U5's SYSCFG and the U5G9's GPIOJ
+- *(dev-rcc)* take the HSE crystal as one machine parameter
+- *(machine)* place LPTIM1/3/4 and RAMCFG on the STM32U5 boards
+- *(dev-ramcfg)* the STM32U5 SRAM configuration controller
+- *(dev-lptim)* the STM32U5 low-power timer on its CCIPR3 kernel clock
+- *(dev-dma2d)* convert the H7's YCbCr foreground
+- *(machine)* stm32u5g9-tz, the larger U5 die the Trezor Safe 7 runs on
+- *(dev-stm32)* the STM32U5G9's GFXMMU, GPU2D, DSI host, GTZC1 and 4 MiB flash
+
+### Fixed
+
+- *(dev-gpdma)* count burst beats only on the 2D channels
+- *(machine)* take a system reset at the instruction that asked for it
+- *(dev-flash)* keep FLASH_ACR.EMPTY across a system reset
+- *(dev-flash)* decode the 256-page U5 parts' block-based words to +0x10C
+- *(dev-jpeg)* let the H7's MDMA triggers follow the FIFO flags
+- *(dev-stm32-tim)* record an input edge driven ahead of the timer in a dispatched round
+- *(machine)* give the H7 boards' SDMMC1 the bus its IDMA masters
+- *(dev-atecc)* stamp a UART host's tokens with when they were on the wire
+- *(dev-stm32-tim)* place a clock-gate or trigger edge where its writer stands on a shared crystal
+
+### Other
+
+- start the 0.2 series with rsemu-core 0.2
+- ask for every rsemu crate at 0.2
+- *(dev-stm32-dma2d)* name alloc's vec! where std's prelude is absent
+- *(dev-stm32-spi)* end no round at a frame only unseen parts hear
+- *(dev-stm32)* name private items in quiet_between_events without linking them
+- *(dev-stm32)* pass DMA2D and MDMA by at a round's close while they have no event
+- *(dev-stm32-ltdc)* count frames forward exactly as the timing generator walks
+- *(dev-stm32)* say why DMA2D and MDMA stay caught up every round
+- *(dev-stm32-ltdc)* let a round's close pass by the LTDC, counting its frames to the present
+- *(dev-stm32-usart)* let a round's close pass by a timed USART on a character port
+- unlink private items from public documentation again
+- *(dev-stm32-i2c-v2)* deliver an operation's edges whole on a wired link, and stay quiet between events
+- *(dev-stm32)* let a round's close pass by the STM32 devices that are quiet between events
+- stop linking two private items from public documentation
+- *(dev-stm32-spi-h7)* stay quiet between events, and take a catch-up's edges with one look-up
+- *(dev-stm32-dma)* decode a unit once per beat, and re-drive only the channels a request moved
+- *(dev-stm32-spi-h7)* deliver a wired frame whole when only SPI parts see its edges
 ## [0.1.0](https://github.com/rsemu/rsemu-dev-stm32/releases/tag/v0.1.0) - 2026-12-09
 
 ### Added
