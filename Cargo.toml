@@ -48,7 +48,18 @@ purecrypto = { version = "0.10", default-features = false, features = ["hash", "
 [dev-dependencies]
 rsemu-ir = { version = "0.2" }
 rsemu-jit = { version = "0.2" }
-rsemu-cpu-arm = { version = "0.2", features = ["test-support"] }
+rsemu-cpu-arm = { version = "0.2", features = ["test-support", "cpu-arm-v7m"] }
+# The families the integration tests' boards place beside an STM32 (see
+# tests/common/mod.rs): the RISC-V hart the peripheral-only test boards drive
+# a block from, the SD cards, SPI NOR, PSRAM and DfuSe images, the panels,
+# the keypad, camera and touch controllers, the secure elements and the
+# ST31 a Nano S pairs with, and the USB device classes.
+rsemu-cpu-riscv = { version = "0.2" }
+rsemu-dev-storage = { version = "0.2", features = ["dev-sd-card", "dev-emmc", "dev-flash-spinor", "dev-psram-qspi", "dev-dfuse"] }
+rsemu-dev-display = { version = "0.2", features = ["dev-ssd1306", "dev-ssd1322", "dev-st77xx", "dev-dsi-panel"] }
+rsemu-dev-periph = { version = "0.2", features = ["dev-keypad-matrix", "dev-ft6x06", "dev-gt911", "dev-camera"] }
+rsemu-dev-secure = { version = "0.2", features = ["dev-atecc", "dev-at24c", "machine-st31h320"] }
+rsemu-dev-usb = { version = "0.2", features = ["dev-usb-dwc2"] }
 
 [features]
 # `std` is a default feature, as in rsemu: `--no-default-features` is the
