@@ -170,7 +170,7 @@ out of reset on **MSIS at 4 MHz**, as the part does, and runs at whatever the
 firmware programs PLL1 to: 160 MHz for every Cube example. The `clock` objects
 in the machine file (`sysclk`, `hclk`, `pclk1`–`pclk3`, `timclk1`, `timclk2`)
 are the nodes of that tree, and `st.rcc` re-rates them
-([`../techniques/clock-control.md`](../techniques/clock-control.md)). Every
+([`../techniques/clock-control.md`](https://github.com/rsemu/rsemu/blob/master/docs/techniques/clock-control.md)). Every
 internal source is an exact ratio of the declared 16 MHz HSE; the physical
 independence of the RC oscillators is not modelled.
 

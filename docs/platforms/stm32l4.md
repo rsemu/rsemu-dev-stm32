@@ -678,7 +678,7 @@ corresponding section being read:
   to read 0, 4, 8 because a timer enabled inside a scheduler round was first
   looked at when the round ended, and the periods that had gone by arrived
   as one update
-  ([`execution-budgets.md`](../techniques/execution-budgets.md#an-event-that-appears-mid-round-ends-the-round)),
+  ([`execution-budgets.md`](https://github.com/rsemu/rsemu-core/blob/master/docs/techniques/execution-budgets.md#an-event-that-appears-mid-round-ends-the-round)),
   and the first update 1 000 timer clocks after the `str` that sets `CEN`; one
   calls for `SYSRESETREQ` once
   and comes back up to find `RCC_CSR` reading `SFTRSTF | PINRSTF`. From the
