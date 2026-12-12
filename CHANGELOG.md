@@ -10,6 +10,18 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.1](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.2.0...v0.2.1) - 2026-12-12
+
+### Other
+
+- take stm32wb-cpu2 from rsemu, and fix links that left with the split
+- move tft_panel's tearing-effect test from rsemu
+- run the L4 lockstep suites and board tests on a native aarch64 runner
+- restore v7m_dispatch's board table and firewall rows as v7m_board_dispatch
+- point the usage snippet at the 0.2 series
+- move the STM32L4 benchmarks from rsemu
+- move the STM32 integration tests from rsemu
+- point the machine generators at this crate's layout
 ## [0.2.0](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.1.0...v0.2.0) - 2026-12-11
 
 ### Added
