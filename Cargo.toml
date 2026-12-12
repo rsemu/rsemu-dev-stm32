@@ -1302,3 +1302,12 @@ required-features = ["machine-stm32l496"]
 name              = "l4_wallet"
 harness           = false
 required-features = ["machine-stm32l496"]
+
+[[bench]]
+# rsemu-cpu-arm's `v7m_dispatch` with the rows that need this crate: the bare
+# Cortex-M core's guests on the memory map or (`--bus fw`) behind an enabled
+# `st.firewall`'s bus filter, then three firmwares on a whole `stm32wb55` at
+# 64 MHz through `Machine::run_for`, against the 70 M cycles/s real-time line.
+name              = "v7m_board_dispatch"
+harness           = false
+required-features = ["std", "machine-stm32wb55", "dev-stm32-firewall"]
