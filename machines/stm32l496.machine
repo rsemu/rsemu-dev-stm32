@@ -92,7 +92,7 @@ machine "stm32l496" {
   param hse-hz = 8000000
 
   # The reference oscillator. Every internal source is an exact ratio of
-  # it (docs/techniques/clock-control.md, "It does not reparent"),
+  # it (rsemu docs/techniques/clock-control.md, "It does not reparent"),
   # written `hse * RATE / hse-hz` so that its rate does not move with the
   # crystal: the MSI's reset 4 MHz is hse * 4000000 / hse-hz.
   osc hse = hse-hz Hz
@@ -309,7 +309,7 @@ machine "stm32l496" {
   # out none of these pins (DS11585 §1: the FSMC is "for devices with
   # packages of 100 pins and more") -- the controller is on the die all
   # the same, and this is where an embedder attaches a parallel LCD or a
-  # memory (src/dev/stm32/fmc.rs has the example).
+  # memory (src/fmc.rs has the example).
   space fmcbus { width = 28, unassigned = read-as-zeros }
   object fmc "st.fmc" { bus = "fmcbus" }
 
@@ -684,7 +684,7 @@ machine "stm32l496" {
   wire rcc.ahb2rst12 -> otgfs.reset
 
   # ---------------------------------------------------------------------
-  # TSC, the touch sensing controller (RM0351 Rev 11 §26; src/dev/stm32/tsc.rs)
+  # TSC, the touch sensing controller (RM0351 Rev 11 §26; src/tsc.rs)
   # ---------------------------------------------------------------------
   # Eight analog I/O groups, timed on HCLK. What its electrodes read is the
   # host object `tsc` (`dev::stm32::tsc::touch`): untouched, every channel
@@ -701,7 +701,7 @@ machine "stm32l496" {
   wire rcc.ahb1rst16 -> tsc.reset
 
   # ---------------------------------------------------------------------
-  # The firewall (RM0351 Rev 11 §4; src/dev/stm32/firewall.rs)
+  # The firewall (RM0351 Rev 11 §4; src/firewall.rs)
   # ---------------------------------------------------------------------
   # It is not beside the bus but in it. The core's space, `cpubus`, holds
   # nothing but the firewall's window over the real map, so every fetch

@@ -123,7 +123,7 @@ DMA2D = """\
   # bus master. It masters `dmabus` — the bus matrix as a master sees it, so
   # CCM is out of its reach as it is on the part — and it is lazily advanced
   # on HCLK, a pixel costing a cycle per memory access plus `AMTCR`'s dead
-  # time (src/dev/stm32/dma2d.rs). Its interrupt is position 90
+  # time (src/dma2d.rs). Its interrupt is position 90
   # (`DMA2D_IRQn`), and its clock is `RCC_AHB1ENR.DMA2DEN`, bit 23: until the
   # firmware sets it, the block reads zero and drops writes.
   param dma2d-off = 0xb000       # AHB1 + 0xB000
@@ -327,7 +327,7 @@ SERIAL = """\
   # board's own blocks, which predate `st.rcc`'s gate pins and are left
   # ungated so as not to move them under existing firmware: until the
   # firmware sets the `xxENR` bit the block reads zero and drops writes
-  # (RM0090 §6.3.10 ff., src/dev/stm32/gate.rs), and its `xxRSTR` bit puts it
+  # (RM0090 §6.3.10 ff., src/gate.rs), and its `xxRSTR` bit puts it
   # back to its reset values.
   #
   # Nothing is attached to any of them. The U(S)ARTs each open a character
@@ -564,12 +564,12 @@ FMC = """\
   # file — NOR/PSRAM `BCR`/`BTR`/`BWTR`, NAND/PC-card banks 2–4, and the SDRAM
   # controller's registers with no SDRAM behind them. What is wired to its
   # pins is the address space `fmcbus`, at the offset the access had in the
-  # bank-1 window: NE1's device at 0, NE2's at 64M (src/dev/stm32/fmc.rs).
+  # bank-1 window: NE1's device at 0, NE2's at 64M (src/fmc.rs).
   #
   # **The panel is an ST7789V on NE1**, strapped for the 8080-I MCU bus with
   # `D/CX` on `FMC_A16`. It is a *device* on that bus, not memory: its `i8080`
   # region turns every cycle the FMC makes into a `WRX` or `RDX` strobe and
-  # reads `D/CX` off the offset (src/bus/i8080). So a command is a store to
+  # reads `D/CX` off the offset (rsemu-bus src/i8080). So a command is a store to
   # 0x60000000 and a parameter or a pixel a store to the same chip select
   # with A16 set, and `mirror()` repeats the pair across all 64 MiB of NE1,
   # because the panel decodes no other address line.
@@ -666,7 +666,7 @@ HEADER_F469 = """\
 # FT6x06 touch controller on I2C1 with its interrupt on PJ5; and the CMSIS
 # device header `stm32f469xx.h` (Apache-2.0) for every base address and bit,
 # checked against RM0386. The panel controller's facts are in
-# src/dev/dsipanel.rs. No emulator source of any licence was consulted
+# rsemu-dev-display's src/dsipanel.rs. No emulator source of any licence was consulted
 # (ROADMAP.md §1).
 #
 # ---------------------------------------------------------------------------
@@ -679,7 +679,7 @@ HEADER_F469 = """\
 #   SYSCFG has `ports = 11` and every pin of every port is wired to its mux.
 # * **SDRAM on the FMC**: 16 MiB on `SDNE0` (`-p sdram=0` for none), at
 #   0xC0000000 in both views, answering once firmware has run the controller's
-#   initialisation sequence (src/dev/stm32/fmc.rs). The FMC's clock is gated
+#   initialisation sequence (src/fmc.rs). The FMC's clock is gated
 #   by `RCC_AHB3ENR.FMCEN`. No panel on NE1: the F427 board's ST7789V is gone.
 # * **The LTDC** (`st.ltdc`) at 0x40016800, scanning out of `dmabus` on a fixed
 #   pixel clock, and **the DSI Host** (`st.dsi`) at 0x40016C00 feeding the
@@ -756,7 +756,7 @@ FMC_F469 = """\
   # `height` are the controller's own glass, which on this board nobody looks
   # at: the picture goes to the DSI Host.
   #
-  # The DSI Host (`st.dsi`, src/dev/stm32/dsi.rs) carries the LTDC's output —
+  # The DSI Host (`st.dsi`, src/dsi.rs) carries the LTDC's output —
   # as a video stream, or a frame at a time in adapted command mode — and the
   # generic/DCS packets firmware writes, to the panel it names. Its clock
   # domain is the lane byte clock, fixed at 62.5 MHz (8 MHz x 125 / 16): the

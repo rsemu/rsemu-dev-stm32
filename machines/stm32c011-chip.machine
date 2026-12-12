@@ -199,7 +199,7 @@ template stm32c011(firmware = "firmware", console = "console", usart1-port = "us
   # costs the core SETUP + ACCESS, two PCLK cycles from the first PCLK edge
   # after it (ARM IHI 0024 §3). The Cortex-M0+ has no write buffer, so a
   # store waits for its transfer as a load does (`posted-writes = false`,
-  # src/dev/apb_bridge.rs): firmware that polls SPI1's FIFO empty and then
+  # rsemu-bus src/apb_bridge.rs): firmware that polls SPI1's FIFO empty and then
   # raises a chip select relies on the store landing a transfer later.
   object apb "amba.apb-bridge" { clock = pclk, posted-writes = false }
 

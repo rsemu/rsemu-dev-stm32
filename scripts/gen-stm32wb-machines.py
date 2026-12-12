@@ -94,7 +94,7 @@ def header(name, p):
 # * **CPU2** is `cpu2`, and it is **not an executing core**. On the silicon it
 #   is a Cortex-M0+ running ST's encrypted wireless stack, which cannot be run
 #   here; `st.wb-cpu2` is a bus master that behaves like that stack instead
-#   (docs/devices/stm32wb-cpu2.md). Firmware sets `PWR_CR4.C2BOOT`, CPU2 reads
+#   (rsemu docs/devices/stm32wb-cpu2.md). Firmware sets `PWR_CR4.C2BOOT`, CPU2 reads
 #   the mailbox reference table at the start of SRAM2a, posts the system READY
 #   event through IPCC channel 2, and from then on answers SHCI commands and
 #   the BLE HCI/ACI command set — GAP, GATT, advertising — exactly in ST's
@@ -142,7 +142,7 @@ def body(name, p):
     w("  # The reference oscillator is the 32 MHz radio crystal every WB board fits")
     w("  # (RM0434 §6.2.2: HSE32 is required for the RF). The MSI's reset 4 MHz is")
     w("  # hse / 8; every internal source is an exact ratio of it")
-    w("  # (docs/techniques/clock-control.md, \"It does not reparent\"). It is")
+    w("  # (rsemu docs/techniques/clock-control.md, \"It does not reparent\"). It is")
     w("  # not a board parameter: the radio fixes it, and `st.rcc` reads it from")
     w("  # this `osc`, the one it is clocked from.")
     w("  osc hse = 32000000 Hz")
@@ -529,7 +529,7 @@ def tsc():
     return [
         "",
         "  # ---------------------------------------------------------------------",
-        "  # TSC, the touch sensing controller (RM0434 Rev 16 §23; src/dev/stm32/tsc.rs)",
+        "  # TSC, the touch sensing controller (RM0434 Rev 16 §23; src/tsc.rs)",
         "  # ---------------------------------------------------------------------",
         "  # The L4's block with seven analog I/O groups (§23.6.9: G1S…G7S), on",
         "  # HCLK. Its electrodes are the host object `tsc`; the AF9 pins are not",

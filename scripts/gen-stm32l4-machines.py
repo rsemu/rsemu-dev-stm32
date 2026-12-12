@@ -368,7 +368,7 @@ def tsc(p):
     return [
         "",
         "  # ---------------------------------------------------------------------",
-        f"  # TSC, the touch sensing controller ({manual}; src/dev/stm32/tsc.rs)",
+        f"  # TSC, the touch sensing controller ({manual}; src/tsc.rs)",
         "  # ---------------------------------------------------------------------",
         "  # Eight analog I/O groups, timed on HCLK. What its electrodes read is the",
         "  # host object `tsc` (`dev::stm32::tsc::touch`): untouched, every channel",
@@ -399,7 +399,7 @@ def firewall(p):
     return [
         "",
         "  # ---------------------------------------------------------------------",
-        f"  # The firewall ({manual} §4; src/dev/stm32/firewall.rs)",
+        f"  # The firewall ({manual} §4; src/firewall.rs)",
         "  # ---------------------------------------------------------------------",
         "  # It is not beside the bus but in it. The core's space, `cpubus`, holds",
         "  # nothing but the firewall's window over the real map, so every fetch",
@@ -536,7 +536,7 @@ def body(name, p):
     w("  param hse-hz = 8000000")
     w("")
     w("  # The reference oscillator. Every internal source is an exact ratio of")
-    w("  # it (docs/techniques/clock-control.md, \"It does not reparent\"),")
+    w("  # it (rsemu docs/techniques/clock-control.md, \"It does not reparent\"),")
     w("  # written `hse * RATE / hse-hz` so that its rate does not move with the")
     w("  # crystal: the MSI's reset 4 MHz is hse * 4000000 / hse-hz.")
     w("  osc hse = hse-hz Hz")
@@ -866,20 +866,20 @@ def body(name, p):
         w("  # bonds out bank 1's NE1 alone (DS12024 Table 2: \"For the LQFP100")
         w("  # package, only FMC bank1 and NAND bank are available. Bank1 can only")
         w("  # support a multiplexed NOR/PSRAM memory using the NE1 chip select\"),")
-        w("  # and this is where an embedder attaches one (src/dev/stm32/fmc.rs has")
+        w("  # and this is where an embedder attaches one (src/fmc.rs has")
         w("  # the example).")
     elif l49:
         w("  # writes; the manual cannot say what floating pins read. The LQFP64 bonds")
         w("  # out none of these pins (DS11585 §1: the FSMC is \"for devices with")
         w("  # packages of 100 pins and more\") -- the controller is on the die all")
         w("  # the same, and this is where an embedder attaches a parallel LCD or a")
-        w("  # memory (src/dev/stm32/fmc.rs has the example).")
+        w("  # memory (src/fmc.rs has the example).")
     else:
         w("  # writes; the manual cannot say what floating pins read. The LQFP64 bonds")
         w("  # out none of these pins (DS10198 Table 2: \"External memory controller")
         w("  # for static memories\" is \"No\" for the L476Rx) -- the controller is on")
         w("  # the die all the same, and this is where an embedder attaches a")
-        w("  # parallel LCD or a memory (src/dev/stm32/fmc.rs has the example).")
+        w("  # parallel LCD or a memory (src/fmc.rs has the example).")
     w("  space fmcbus { width = 28, unassigned = read-as-zeros }")
     w("  object fmc \"st.fmc\" { bus = \"fmcbus\" }")
     w("")
@@ -899,7 +899,7 @@ def body(name, p):
     w("  map mem 0x1fff7500  size 0xe4  = devinfo   # PACKAGE_BASE")
     w(f"  map mem 0x1fff0000  size 28K   = sysmem    # {manual}: the system memory")
     # The option bytes, each word followed by its complement, mirroring what
-    # the last OPTSTRT stored (src/dev/stm32/flash.rs, "The option-byte
+    # the last OPTSTRT stored (src/flash.rs, "The option-byte
     # areas"). RM0432 Rev 9 contradicts itself on the L4+: §3.4.1 Table 14
     # and Tables 7-12 move them to 0x1FF00000/0x1FF01000, while the memory
     # map (Figures 2 and 3) keeps the L4's 0x1FFF7800/0x1FFFF800. Silicon

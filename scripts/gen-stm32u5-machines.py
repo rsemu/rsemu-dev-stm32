@@ -324,7 +324,7 @@ def body(name, p):
     w("  param hse-hz = 16000000")
     w("")
     w("  # The reference oscillator. Every internal source is an exact ratio of")
-    w("  # it (docs/techniques/clock-control.md, \"It does not reparent\"),")
+    w("  # it (rsemu docs/techniques/clock-control.md, \"It does not reparent\"),")
     w("  # written `hse * RATE / hse-hz` so that its rate does not move with")
     w("  # the crystal: MSIS's 4 MHz is hse * 4000000 / hse-hz.")
     w("  osc hse = hse-hz Hz")
@@ -576,7 +576,7 @@ def body(name, p):
         w("  # out on `pixclk`.")
         if tz:
             w("  # It reads its frame buffers as debug accesses, which no GTZC gate")
-            w("  # judges (src/dev/stm32/ltdc.rs).")
+            w("  # judges (src/ltdc.rs).")
         w("  object ltdc \"st.ltdc\" {")
         w("    clock = pixclk, space = mem")
         w("    width = lcd-width, height = lcd-height")

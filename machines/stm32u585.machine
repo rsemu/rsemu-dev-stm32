@@ -77,7 +77,7 @@ machine "stm32u585" {
   param hse-hz = 16000000
 
   # The reference oscillator. Every internal source is an exact ratio of
-  # it (docs/techniques/clock-control.md, "It does not reparent"),
+  # it (rsemu docs/techniques/clock-control.md, "It does not reparent"),
   # written `hse * RATE / hse-hz` so that its rate does not move with
   # the crystal: MSIS's 4 MHz is hse * 4000000 / hse-hz.
   osc hse = hse-hz Hz

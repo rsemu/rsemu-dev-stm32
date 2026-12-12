@@ -86,7 +86,7 @@ machine "stm32l476" {
   param hse-hz = 8000000
 
   # The reference oscillator. Every internal source is an exact ratio of
-  # it (docs/techniques/clock-control.md, "It does not reparent"),
+  # it (rsemu docs/techniques/clock-control.md, "It does not reparent"),
   # written `hse * RATE / hse-hz` so that its rate does not move with the
   # crystal: the MSI's reset 4 MHz is hse * 4000000 / hse-hz.
   osc hse = hse-hz Hz
@@ -288,7 +288,7 @@ machine "stm32l476" {
   # out none of these pins (DS10198 Table 2: "External memory controller
   # for static memories" is "No" for the L476Rx) -- the controller is on
   # the die all the same, and this is where an embedder attaches a
-  # parallel LCD or a memory (src/dev/stm32/fmc.rs has the example).
+  # parallel LCD or a memory (src/fmc.rs has the example).
   space fmcbus { width = 28, unassigned = read-as-zeros }
   object fmc "st.fmc" { bus = "fmcbus" }
 
@@ -647,7 +647,7 @@ machine "stm32l476" {
   wire rcc.ahb2rst12 -> otgfs.reset
 
   # ---------------------------------------------------------------------
-  # TSC, the touch sensing controller (RM0351 Rev 11 §26; src/dev/stm32/tsc.rs)
+  # TSC, the touch sensing controller (RM0351 Rev 11 §26; src/tsc.rs)
   # ---------------------------------------------------------------------
   # Eight analog I/O groups, timed on HCLK. What its electrodes read is the
   # host object `tsc` (`dev::stm32::tsc::touch`): untouched, every channel
