@@ -1274,3 +1274,31 @@ debug = false
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+# The benchmarks time a whole board and print their own table, so they skip
+# libtest's harness (nightly-only for benches) and need only the board.
+
+[[bench]]
+# What a Cortex-M4 firmware that polls its peripherals costs the host: a
+# firmware assembled in the bench polls the RNG, SPI1 and UART4 on the catalog
+# `stm32l476` at 80 MHz with the firewall on, the core either on the memory
+# map or behind `st.firewall`'s bus filter, with idle skipping off and on.
+name              = "l4_status_polls"
+harness           = false
+required-features = ["machine-stm32l476", "dev-stm32-firewall"]
+
+[[bench]]
+# What a display loop costs the host: a firmware assembled in the bench
+# redraws a 1 KiB SSD1306 frame back to back over SPI1 by DMA1 channel 3 on
+# the catalog `stm32l496`, waiting by polling or in WFI.
+name              = "l4_panel_dma"
+harness           = false
+required-features = ["machine-stm32l496"]
+
+[[bench]]
+# What a wallet-shaped Cortex-M4 firmware costs the host against real time: a
+# C program for the stm32l496 hashes, multiplies 256-bit numbers, draws and
+# sends a frame over SPI, polls the RNG and a UART, behind the firewall.
+name              = "l4_wallet"
+harness           = false
+required-features = ["machine-stm32l496"]
