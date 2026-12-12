@@ -21,4 +21,21 @@ jobs:
         python3 scripts/gen-stm32l4-machines.py --check machines
         python3 scripts/gen-stm32f4-machines.py --check machines
         python3 scripts/gen-stm32u5-machines.py --check machines
+      # The v7-M translated engines on real boards, with the arm64 backend as
+      # the host: the L4 lockstep suites run every engine themselves, and the
+      # board tests run once per engine. `jit-arm64` is rsemu-cpu-arm's, which
+      # this crate does not forward. Moved from rsemu's aarch64-jit workflow.
+      arm64-tests: |
+        features="--all-features --features rsemu-cpu-arm/jit-arm64"
+        cargo test --release $features \
+          --test stm32l476_idle_skip --test stm32l4_firewall_idle \
+          --test stm32l4_rng_events --test stm32l4_steady_polls
+        for engine in jit-host jit; do
+          echo "::group::RSEMU_V7M_ENGINE=$engine"
+          RSEMU_V7M_ENGINE=$engine cargo test --release $features \
+            --test stm32l4_board --test stm32l496_board --test stm32l4s5_board \
+            --test stm32f205_board --test stm32f407_board --test stm32f427_board \
+            --test stm32h743_board --test stm32h753_board
+          echo "::endgroup::"
+        done
 
