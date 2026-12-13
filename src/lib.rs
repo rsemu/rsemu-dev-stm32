@@ -477,7 +477,7 @@ pub mod machines;
 // compiles this module.
 #[allow(unused_variables)]
 pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
-    c.family("dev-stm32", |c| {
+    c.versioned_family("dev-stm32", crate::VERSION, |c| {
         #[cfg(any(
             feature = "dev-stm32",
             feature = "dev-stm32-dma",
