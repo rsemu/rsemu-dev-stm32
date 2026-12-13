@@ -10,6 +10,21 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.0](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.2.3...v0.3.0) - 2026-12-13
+
+### Added
+
+- *(machine)* register the family version with the catalog
+- expose the crate version for snapshot metadata
+- *(machine)* expose seeded sram power-on patterns on stm32h7 boards
+- *(dev-stm32-spi-h7)* clock slave frames from a transactional SPI master
+- *(machine)* wire I2C5 and I2C6 on the STM32U5G9
+
+### Other
+
+- require rsemu-core 0.2.3 for versioned registration
+- *(machine)* measure H753 events only inside the timed interval
+- *(machine)* check pb7 release timing before a tim4 update on stm32f205
 ## [0.2.3](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.2.2...v0.2.3) - 2026-12-13
 
 ### Other
