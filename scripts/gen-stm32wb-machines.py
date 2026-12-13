@@ -142,7 +142,7 @@ def body(name, p):
     w("  # The reference oscillator is the 32 MHz radio crystal every WB board fits")
     w("  # (RM0434 §6.2.2: HSE32 is required for the RF). The MSI's reset 4 MHz is")
     w("  # hse / 8; every internal source is an exact ratio of it")
-    w("  # (rsemu docs/techniques/clock-control.md, \"It does not reparent\"). It is")
+    w("  # (rsemu-core/docs/techniques/clock-control.md, \"It does not reparent\"). It is")
     w("  # not a board parameter: the radio fixes it, and `st.rcc` reads it from")
     w("  # this `osc`, the one it is clocked from.")
     w("  osc hse = 32000000 Hz")

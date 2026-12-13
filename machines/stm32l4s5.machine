@@ -100,7 +100,7 @@ machine "stm32l4s5" {
   param hse-hz = 8000000
 
   # The reference oscillator. Every internal source is an exact ratio of
-  # it (rsemu docs/techniques/clock-control.md, "It does not reparent"),
+  # it (rsemu-core/docs/techniques/clock-control.md, "It does not reparent"),
   # written `hse * RATE / hse-hz` so that its rate does not move with the
   # crystal: the MSI's reset 4 MHz is hse * 4000000 / hse-hz.
   osc hse = hse-hz Hz

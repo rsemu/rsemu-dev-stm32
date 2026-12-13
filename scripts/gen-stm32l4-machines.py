@@ -536,7 +536,7 @@ def body(name, p):
     w("  param hse-hz = 8000000")
     w("")
     w("  # The reference oscillator. Every internal source is an exact ratio of")
-    w("  # it (rsemu docs/techniques/clock-control.md, \"It does not reparent\"),")
+    w("  # it (rsemu-core/docs/techniques/clock-control.md, \"It does not reparent\"),")
     w("  # written `hse * RATE / hse-hz` so that its rate does not move with the")
     w("  # crystal: the MSI's reset 4 MHz is hse * 4000000 / hse-hz.")
     w("  osc hse = hse-hz Hz")

@@ -111,7 +111,7 @@ machine "stm32f205" {
   param hse-hz = 8000000
 
   # The reference crystal. Every internal source is an exact ratio of it
-  # (docs/techniques/clock-control.md, "It does not reparent"), written
+  # (rsemu-core/docs/techniques/clock-control.md, "It does not reparent"), written
   # `hse * RATE / hse-hz` so that its rate does not move with the crystal:
   # the HSI's 16 MHz is hse * 16000000 / hse-hz.
   osc hse = hse-hz Hz
