@@ -1098,6 +1098,19 @@ impl Regs {
         }
     }
 
+    /// The register view of the counter, shared with the DMA window.
+    fn read_counter(&self) -> u32 {
+        // `CR1.UIFREMAP`: "UIF status bit is copied to TIMx_CNT
+        // register bit 31" — RM0351 §31.6.1. It is the read that is
+        // remapped, not the counter.
+        if self.cr1 & CR1_UIFREMAP != 0 {
+            let uif = u32::from(self.sr & SR_UIF != 0) << 31;
+            (self.cnt & 0x7fff_ffff) | uif
+        } else {
+            self.cnt
+        }
+    }
+
     /// Channel `i`'s byte of `CCMR1`/`CCMR2`.
     fn ccmr_byte(&self, i: usize) -> u32 {
         (self.ccmr[i / 2] >> (8 * (i % 2))) & 0xff
@@ -1383,6 +1396,10 @@ struct Shared {
     /// where a read may next answer differently
     /// ([`Device::next_read_change_tick`]).
     next_change: AtomicU64,
+    /// Counter motion until `next_change`, assuming the gate stays open.
+    /// Computed under the register lock in `publish`, read under the same
+    /// lock in `glide`. Rebuilt on restore along with the deadlines.
+    motion: AtomicU8,
     /// Which outputs a board has wired, [`WIRED_CH`] and friends: whether a
     /// level the counter moves can reach anybody. Written by `connect`, which
     /// is construction, and never cleared.
@@ -1409,6 +1426,10 @@ struct Shared {
     /// the catch-up itself, and is taken where the timer stands.
     advancing: AtomicU64,
 }
+
+const STOPPED: u8 = 0;
+const UP: u8 = 1;
+const DOWN: u8 = 2;
 
 /// [`Shared::deferred_clock`]: no `TIMxEN` edge held, the gate says.
 const DEFER_NONE: u8 = 0;
@@ -1462,6 +1483,9 @@ impl Shared {
     /// Whether the register block answers at the timer's own tick: clocked,
     /// and `TIMxRST` not standing — each as [`Shared::clocked_at`] reads it.
     fn block_live(&self, regs: &Regs) -> bool {
+        if regs.deferred.len == 0 {
+            return self.gate.live();
+        }
         let in_reset = regs
             .deferred
             .level_before(Edge::Reset)
@@ -2295,25 +2319,31 @@ impl Shared {
         {
             return false;
         }
-        let armed = self.armed(regs);
-        if armed && !self.clocked_at(regs) {
+        let motion = self.motion.load(Ordering::Relaxed);
+        if motion != STOPPED && !self.published_clocked() {
             return false;
         }
         #[cfg(debug_assertions)]
         let before = *regs;
-        if armed {
-            let total = u64::from(regs.psc_count) + (target - now);
-            let per = u64::from(regs.psc_shadow) + 1;
-            // An undivided timer is the common one, and a division is the
-            // most expensive thing here.
-            let (clocks, phase) = if per == 1 {
-                (total, 0)
+        if motion != STOPPED {
+            let elapsed = target - now;
+            let clocks = if regs.psc_shadow == 0 {
+                // Undivided. The phase is already zero and stays there.
+                elapsed
             } else {
-                (total / per, total % per)
+                let total = u64::from(regs.psc_count) + elapsed;
+                let per = u64::from(regs.psc_shadow) + 1;
+                regs.psc_count = (total % per) as u32;
+                total / per
             };
-            regs.psc_count = phase as u32;
-            if clocks != 0 {
-                self.step(regs, clocks);
+            // We are strictly before the next event. `clocks_to_event`
+            // includes each change of direction and even the width wrap
+            // when CNT starts above ARR, so this whole span is linear.
+            let delta = clocks as u32;
+            if motion == DOWN {
+                regs.cnt -= delta;
+            } else {
+                regs.cnt += delta;
             }
         }
         self.tick.store(target, Ordering::Relaxed);
@@ -2338,7 +2368,7 @@ impl Shared {
             "from {now} to {target}, starting at {before:?}"
         );
         assert_eq!(
-            self.compute_next_event(after, target),
+            self.compute_next_event(after, target, self.armed(after)),
             self.next_change.load(Ordering::Relaxed),
             "the next event moved between {now} and {target}"
         );
@@ -2426,7 +2456,7 @@ impl Shared {
     }
 
     /// The tick of the next observable change, or [`u64::MAX`] for none.
-    fn compute_next_event(&self, regs: &Regs, now: u64) -> u64 {
+    fn compute_next_event(&self, regs: &Regs, now: u64, armed: bool) -> u64 {
         // A pending filter sample is an event even when the counter is stopped
         // or clocked from a pin: accepting it can start, clock or reset the
         // counter, and nothing else will wake the device to do it.
@@ -2435,7 +2465,7 @@ impl Shared {
             .next_filter_deadline(regs)
             .max(now + 1)
             .min(regs.deferred.head());
-        if !self.armed(regs) {
+        if !armed {
             return filters;
         }
         let per = u64::from(regs.psc_shadow) + 1;
@@ -2447,9 +2477,18 @@ impl Shared {
     }
 
     fn publish(&self, regs: &Regs, now: u64) {
-        let change = self.compute_next_event(regs, now);
+        let armed = self.armed(regs);
+        let motion = if !armed {
+            STOPPED
+        } else if regs.counting_down() {
+            DOWN
+        } else {
+            UP
+        };
+        self.motion.store(motion, Ordering::Relaxed);
+        let change = self.compute_next_event(regs, now, armed);
         self.next_change.store(change, Ordering::Relaxed);
-        let event = if change != u64::MAX && self.armed(regs) && !self.visible(regs) {
+        let event = if change != u64::MAX && armed && !self.visible(regs) {
             // Only the registers move with the counter, and a read catches
             // them up by itself: the scheduler is told of the filters and
             // the recorded edges alone.
@@ -2814,15 +2853,20 @@ impl Shared {
         self.gated(&self.next_change)
     }
 
-    fn gated(&self, at: &AtomicU64) -> Option<u64> {
-        let clocked = match self.deferred_clock.load(Ordering::Relaxed) {
+    /// `clocked_at` as of the latest `publish`. The gate still has to be
+    /// sampled live when no enable edge is held.
+    fn published_clocked(&self) -> bool {
+        match self.deferred_clock.load(Ordering::Relaxed) {
             DEFER_UNCLOCKED => false,
             DEFER_CLOCKED => true,
             _ => self.gate.clocked(),
-        };
+        }
+    }
+
+    fn gated(&self, at: &AtomicU64) -> Option<u64> {
         // Gated: see [`Tim::next_event`]. A recorded edge is still due —
         // it is what gives the clock back.
-        let at = if clocked {
+        let at = if self.published_clocked() {
             at.load(Ordering::Relaxed)
         } else {
             self.deferred_at.load(Ordering::Relaxed)
@@ -2879,17 +2923,7 @@ impl Shared {
             OFF_CCMR1 if self.cfg.channels > 0 => regs.ccmr[0],
             OFF_CCMR2 if self.cfg.channels > 2 => regs.ccmr[1],
             OFF_CCER if self.cfg.channels > 0 => regs.ccer,
-            OFF_CNT => {
-                // `CR1.UIFREMAP`: "UIF status bit is copied to TIMx_CNT
-                // register bit 31" — RM0351 §31.6.1. It is the read that is
-                // remapped, not the counter.
-                if regs.cr1 & CR1_UIFREMAP != 0 {
-                    let uif = u32::from(regs.sr & SR_UIF != 0) << 31;
-                    (regs.cnt & 0x7fff_ffff) | uif
-                } else {
-                    regs.cnt
-                }
-            }
+            OFF_CNT => regs.read_counter(),
             OFF_PSC => regs.psc,
             OFF_ARR => regs.arr,
             OFF_RCR if self.cfg.advanced() => regs.rcr,
@@ -3296,6 +3330,7 @@ impl Tim {
             gate: ClockGate::new(),
             deferred_at: AtomicU64::new(u64::MAX),
             deferred_clock: AtomicU8::new(DEFER_NONE),
+            motion: AtomicU8::new(STOPPED),
             advancing: AtomicU64::new(0),
         });
         {
@@ -3850,8 +3885,7 @@ impl Shared {
             return unreadable(dst);
         }
         let open = self.sync(attrs);
-        let reg = self.cfg.internal(offset & !3);
-        let basic = matches!(self.cfg.variant, Variant::Basic);
+        let word = offset & !3;
         let (value, changed) = {
             // Counted below, when the read turns out to change something.
             let mut regs = open.unwrap_or_else(|| self.regs.quiet());
@@ -3859,37 +3893,13 @@ impl Shared {
                 drop(regs);
                 return unreadable(dst);
             }
-            if reg == OFF_DMAR && !basic {
-                // A debug read may look through the window without moving the
-                // burst index along, which is the whole of invariant 5 here.
-                let target = if attrs.debug {
-                    self.dmar_offset(&regs)
-                } else {
-                    self.dmar_step(&mut regs)
-                };
-                // `DMAR` standing in for itself would recurse; the part does
-                // not document the case and zero is the honest answer.
-                let value = if target == OFF_DMAR {
-                    0
-                } else {
-                    self.read_register(&regs, target)
-                };
-                // The window is a read of the register it stands over, so a
-                // burst that walks a captured `CCRx` clears its `CCxIF` exactly
-                // as a direct read would.
-                let changed = !attrs.debug && self.read_side_effects(&mut regs, target);
-                if !attrs.debug {
-                    // The burst index moved, whatever else did.
-                    self.regs.changed();
-                }
-                (value, changed)
-            } else {
-                let value = self.read_register(&regs, reg);
-                let changed = !attrs.debug && self.read_side_effects(&mut regs, reg);
-                if changed {
-                    self.regs.changed();
-                }
-                (value, changed)
+            // CNT and SR are polled frequently. Both are side-effect
+            // free and can be read without decoding the DMA window or
+            // checking for a capture to acknowledge.
+            match word {
+                OFF_CNT => (regs.read_counter(), false),
+                OFF_SR => (regs.sr, false),
+                _ => self.read_other(&mut regs, word, attrs.debug),
             }
         };
         if changed {
@@ -3906,6 +3916,43 @@ impl Shared {
                 Ok(())
             }
             _ => Err(BusError::BadAccess),
+        }
+    }
+
+    fn read_other(&self, regs: &mut Regs, word: u64, debug: bool) -> (u32, bool) {
+        let reg = self.cfg.internal(word);
+        let basic = matches!(self.cfg.variant, Variant::Basic);
+        if reg == OFF_DMAR && !basic {
+            // A debug read may look through the window without moving the
+            // burst index along, which is the whole of invariant 5 here.
+            let target = if debug {
+                self.dmar_offset(regs)
+            } else {
+                self.dmar_step(regs)
+            };
+            // `DMAR` standing in for itself would recurse; the part does
+            // not document the case and zero is the honest answer.
+            let value = if target == OFF_DMAR {
+                0
+            } else {
+                self.read_register(regs, target)
+            };
+            // The window is a read of the register it stands over, so a
+            // burst that walks a captured `CCRx` clears its `CCxIF` exactly
+            // as a direct read would.
+            let changed = !debug && self.read_side_effects(regs, target);
+            if !debug {
+                // The burst index moved, whatever else did.
+                self.regs.changed();
+            }
+            (value, changed)
+        } else {
+            let value = self.read_register(regs, reg);
+            let changed = !debug && self.read_side_effects(regs, reg);
+            if changed {
+                self.regs.changed();
+            }
+            (value, changed)
         }
     }
 

@@ -1892,6 +1892,9 @@ fn uifremap_copies_uif_into_cnt_bit_31() {
     tim.advance_by(4);
     assert_eq!(peek_debug(&tim, OFF_SR) & SR_UIF, SR_UIF);
     assert_eq!(peek(&tim, OFF_CNT), 0x8000_0000, "CNT = 0 with UIF on top");
+    poke(&tim, OFF_DCR, (OFF_CNT / 4) as u32);
+    assert_eq!(peek(&tim, OFF_DMAR), peek(&tim, OFF_CNT));
+    assert_eq!(peek(&tim, OFF_SR) & SR_UIF, SR_UIF);
     poke(&tim, OFF_SR, 0);
     assert_eq!(peek(&tim, OFF_CNT), 0);
     poke(&tim, OFF_CR1, peek(&tim, OFF_CR1) & !CR1_UIFREMAP);
@@ -2490,6 +2493,43 @@ fn an_advance_between_two_events_is_the_same_advance_in_one_step() {
             assert!(refused > 10, "{name}: only {refused} advances met an event");
         }
     }
+}
+
+#[test]
+fn a_glide_follows_direction_and_clock_source_changes() {
+    let tim = general();
+    poke(&tim, OFF_ARR, 100);
+    start(&tim);
+    assert!(glides(&tim, 11));
+    assert_eq!(peek(&tim, OFF_CNT), 11);
+    poke(&tim, OFF_CR1, CR1_CEN | CR1_DIR);
+    assert!(glides(&tim, 14));
+    assert_eq!(peek(&tim, OFF_CNT), 8);
+    poke(&tim, OFF_SMCR, SMS_EXT1);
+    assert!(glides(&tim, 17));
+    assert_eq!(peek(&tim, OFF_CNT), 8, "no external edges");
+    poke(&tim, OFF_SMCR, 0);
+    assert!(glides(&tim, 19));
+    assert_eq!(peek(&tim, OFF_CNT), 6);
+    poke(&tim, OFF_CR1, CR1_CEN);
+    assert!(glides(&tim, 22));
+    assert_eq!(peek(&tim, OFF_CNT), 9);
+}
+
+#[test]
+fn a_glide_stops_before_the_width_wrap_even_above_arr() {
+    let tim = general32();
+    poke(&tim, OFF_ARR, u32::MAX);
+    start(&tim);
+    let last = u64::from(u32::MAX);
+    assert!(glides(&tim, last - 2));
+    poke(&tim, OFF_ARR, 9);
+    assert!(glides(&tim, last));
+    assert_eq!(peek(&tim, OFF_CNT), u32::MAX);
+    assert!(!glides(&tim, last + 1));
+    tim.advance_to(last + 1);
+    assert_eq!(peek(&tim, OFF_CNT), 0);
+    assert_eq!(peek(&tim, OFF_SR) & SR_UIF, 0, "width wrap has no update");
 }
 
 #[test]
