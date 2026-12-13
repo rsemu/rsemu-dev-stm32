@@ -31,6 +31,8 @@ mod common;
 
 use crate::common::machine::{Machine, catalog};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::device::ResetKind;
+use rsemu_core::rand::{derive_seed, draw};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_core::wire::Level;
@@ -74,9 +76,21 @@ fn boot_with(board: &str, extra: &str) -> Machine {
 
 /// The board with `extra` spliced in and `media` in its slots.
 fn boot_media(board: &str, extra: &str, media: &[(&'static str, Vec<u8>)]) -> Machine {
+    boot_configured(board, extra, media, &[])
+}
+
+fn boot_configured(
+    board: &str,
+    extra: &str,
+    media: &[(&'static str, Vec<u8>)],
+    params: &[(&str, &str)],
+) -> Machine {
     let options = {
         let mut o = catalog::build_options().expect("the catalog agrees with itself");
         o.realize.media.insert("firmware", IDLE.to_vec());
+        for &(name, value) in params {
+            o.resolve.params.push((name.into(), value.into()));
+        }
         for (slot, bytes) in media {
             o.realize.media.insert(*slot, bytes.clone());
         }
@@ -130,6 +144,46 @@ fn level(m: &Machine, device: &str, port: &str) -> Level {
         .unwrap_or_else(|| panic!("the board wires {device}.{port}"))
         .wire()
         .resolve_net()
+}
+
+/// The H7's TCM and embedded SRAM banks on the Cortex-M7 bus. RM0433's
+/// RAMECC chapter calls for initialising memory before reading it.
+#[test]
+fn embedded_ram_can_power_up_with_a_seeded_pattern() {
+    let banks = [
+        ("itcm", 0x0000_0000),
+        ("dtcm", 0x2000_0000),
+        ("axisram", 0x2400_0000),
+        ("sram1", 0x3000_0000),
+        ("sram2", 0x3002_0000),
+        ("sram3", 0x3004_0000),
+        ("sram4", 0x3800_0000),
+    ];
+    for board in boards() {
+        let default = boot(board);
+        for (name, addr) in banks {
+            assert_eq!(rd(&default, addr), 0, "{board} {name} defaults to zero");
+        }
+        for seed in [1u64, 42] {
+            let params = [("sram-power-on", "pattern"), ("seed", &seed.to_string())];
+            let mut m = boot_configured(board, "", &[], &params);
+            for (name, addr) in banks {
+                let word = draw(derive_seed(seed, name), 0);
+                assert_eq!(rd(&m, addr), word & 0xffff_ffff, "{board} {name}");
+                assert_eq!(rd(&m, addr + 4), word >> 32, "{board} {name}");
+                wr(&m, addr, 0xfeed_face);
+            }
+            m.reset(ResetKind::Warm);
+            for (name, addr) in banks {
+                assert_eq!(rd(&m, addr), 0xfeed_face, "{board} {name} warm");
+            }
+            m.reset(ResetKind::Cold);
+            for (name, addr) in banks {
+                let word = draw(derive_seed(seed, name), 0);
+                assert_eq!(rd(&m, addr), word & 0xffff_ffff, "{board} {name} cold");
+            }
+        }
+    }
 }
 
 /// What a HAL does to take an interrupt from PC13 on a rising edge: clock

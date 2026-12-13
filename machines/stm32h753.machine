@@ -67,6 +67,10 @@ machine "stm32h753" {
   param console = "console"     # USART3 — the ST-LINK virtual COM port
   param flash   = 2M
   param seed    = 1
+  # "pattern" exposes reads of uninitialised SRAM with a reproducible fill
+  # per bank, derived from seed. Warm reset preserves RAM in either mode.
+  # Backup SRAM is in a separate power domain.
+  param sram-power-on = "zero"
   # The data cache's model: "coherent" or "incoherent".
   param cache   = "coherent"
   # SDMMC1's card slot. Empty unless a host opens it.
@@ -190,13 +194,13 @@ machine "stm32h753" {
     engine        = engine
   }
 
-  object itcm    "ram" { size = 64K }
-  object dtcm    "ram" { size = 128K }
-  object axisram "ram" { size = 512K }
-  object sram1   "ram" { size = 128K }
-  object sram2   "ram" { size = 128K }
-  object sram3   "ram" { size = 32K }
-  object sram4   "ram" { size = 64K }
+  object itcm    "ram" { size = 64K, power-on = sram-power-on, seed = seed }
+  object dtcm    "ram" { size = 128K, power-on = sram-power-on, seed = seed }
+  object axisram "ram" { size = 512K, power-on = sram-power-on, seed = seed }
+  object sram1   "ram" { size = 128K, power-on = sram-power-on, seed = seed }
+  object sram2   "ram" { size = 128K, power-on = sram-power-on, seed = seed }
+  object sram3   "ram" { size = 32K, power-on = sram-power-on, seed = seed }
+  object sram4   "ram" { size = 64K, power-on = sram-power-on, seed = seed }
   object bkpsram "ram" { size = 4K }
 
   object eflash "st.flash-h7" {
