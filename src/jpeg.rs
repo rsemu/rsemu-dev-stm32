@@ -117,18 +117,18 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::{BindCtx, Instance};
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::{BindCtx, Instance};
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 use decode::{Decoder, Phase, Step};
 
@@ -1078,7 +1078,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1087,7 +1087,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Jpeg::new(props)?)))
 }
 

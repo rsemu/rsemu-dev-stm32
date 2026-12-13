@@ -58,7 +58,7 @@
 //!
 //! # Time
 //!
-//! The device is [lazily advanced](crate::core::sched) on its own clock
+//! The device is [lazily advanced](rsemu_core::sched) on its own clock
 //! domain, and a machine file gives it the LSI:
 //!
 //! ```text
@@ -71,7 +71,7 @@
 //! `RLR = 0xFFF` is 4 × 4096 = 16384 LSI cycles, which at a nominal 32 kHz is
 //! 512 ms. **There is no loop and no host clock here**: the counter's next
 //! interesting instant is published as
-//! [`next_event_tick`](crate::core::Device::next_event_tick) and the scheduler
+//! [`next_event_tick`](rsemu_core::Device::next_event_tick) and the scheduler
 //! comes back at it.
 //!
 //! # Where an access happens
@@ -129,17 +129,17 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.iwdg";
@@ -397,7 +397,7 @@ struct Registers {
     lazy: LazyLink,
     /// [`State::tick`], republished on every change: the scheduler asks
     /// [`Device::current_tick`] with its slot held at
-    /// [`LockRank::LEAF`](crate::core::sync::LockRank::LEAF), so that call may
+    /// [`LockRank::LEAF`](rsemu_core::sync::LockRank::LEAF), so that call may
     /// not take a lock.
     tick: AtomicU64,
     /// The absolute tick of the next event, or [`u64::MAX`] for none. Same
@@ -1076,7 +1076,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1085,7 +1085,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Iwdg::new(props)?)))
 }
 

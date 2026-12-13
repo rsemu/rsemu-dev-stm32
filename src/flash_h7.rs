@@ -127,20 +127,20 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{
     AccessConstraints, FlashLayout, Mapping, MemAttrs, MemOps, MemResult, Perms, RamStore, Region,
     RegionRef,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireSource};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.flash-h7";
@@ -1057,7 +1057,7 @@ impl FlashH7 {
         let size = r.require_size("size")?;
         let image = r
             .optional_media("image")?
-            .map(crate::core::props::Media::to_bytes);
+            .map(rsemu_core::props::Media::to_bytes);
         let read_guard = r.or("read-guard", false)?;
         let program_time = r.or("program-time", DEFAULT_PROGRAM_TIME)?;
         let erase_time = r.or("erase-time", DEFAULT_ERASE_TIME)?;
@@ -1576,7 +1576,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If a step for this class is already registered.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         let array = r.read_bytes()?;
         out.write_bytes(array)?;
@@ -1594,7 +1594,7 @@ pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()>
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1603,7 +1603,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(FlashH7::new(props)?)))
 }
 

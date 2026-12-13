@@ -26,10 +26,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::i2c::{Ack, Address, Direction, I2cBus, buses};
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::state::StateReader;
 use rsemu_core::value::Width;
@@ -447,7 +448,7 @@ fn run(link: &str) -> (Machine, u64) {
         .push((String::from("i2cbus"), format!("i2c-{link}")));
     let registry = catalog::registry().expect("a registry");
     let mut machine =
-        match crate::common::machine::build(entry.name, entry.source, &registry, &options) {
+        match rsemu_core::machine::build(entry.name, entry.source, &registry, &options) {
             Ok(m) => m,
             Err(e) => panic!("the board does not realize with i2clink={link}: {e}"),
         };
@@ -482,7 +483,7 @@ fn peek(m: &Machine, addr: u64) -> u64 {
 
 /// The EEPROM's array, out of its snapshot chunk.
 ///
-/// There is no route from a `dyn Device` to an `At24c` — `core::device` keeps
+/// There is no route from a `dyn Device` to an `At24c` — `rsemu_core::device` keeps
 /// `Any` out of the supertrait chain deliberately — so the way to see a
 /// device's state from outside is the surface `ROADMAP.md` §4.5 already
 /// promises. Reading it here doubles as a check that the chunk really is the
@@ -580,7 +581,7 @@ fn idle_board() -> (Machine, Arc<I2cBus>) {
         .params
         .push((String::from("i2cbus"), String::from("i2c-atecc")));
     let registry = catalog::registry().expect("a registry");
-    let machine = match crate::common::machine::build(mach.name, mach.source, &registry, &options) {
+    let machine = match rsemu_core::machine::build(mach.name, mach.source, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     };

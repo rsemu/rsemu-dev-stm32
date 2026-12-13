@@ -14,10 +14,10 @@ use super::*;
 use ::core::sync::atomic::{AtomicBool, Ordering};
 use alloc::vec::Vec;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireId, WireIdAllocator, WireSink};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireId, WireIdAllocator, WireSink};
 
 // ---------------------------------------------------------------------------
 // Driving the block the way firmware does

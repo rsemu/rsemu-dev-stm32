@@ -2,10 +2,10 @@
 
 use super::*;
 
-use crate::core::registry::Registry;
-use crate::core::space::RamStore;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::registry::Registry;
+use rsemu_core::space::RamStore;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 const SP: MemAttrs = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
 const NSP: MemAttrs = MemAttrs::DEFAULT.with_privileged(true);
@@ -26,7 +26,7 @@ fn board(tzen: bool) -> (Gpdma, Arc<AddressSpace>, Arc<RamStore>) {
 
 fn ops(d: &Gpdma) -> Arc<dyn MemOps> {
     match d.region.kind() {
-        crate::core::space::RegionKind::Io(ops) => Arc::clone(ops),
+        rsemu_core::space::RegionKind::Io(ops) => Arc::clone(ops),
         _ => unreachable!(),
     }
 }
@@ -239,7 +239,7 @@ fn a_hardware_request_paces_the_channel() {
 fn a_request_raised_through_a_wire_latches_without_the_state_lock() {
     // A pin's `set_level` runs inside the wire's delivery, under the wire's
     // lock, so the edge latch cannot take the `DEVICE`-ranked state lock:
-    // `core::sync`'s rank check panics on exactly that (#148, a hash
+    // `rsemu_core::sync`'s rank check panics on exactly that (#148, a hash
     // processor raising its request from its own `DIN` write).
     let (d, _space, ram) = board(false);
     fill(&ram, 0x100, &[9, 8, 7, 6]);
@@ -304,11 +304,8 @@ fn a_secure_channel_is_invisible_to_the_non_secure_world() {
     space
         .topology()
         .map_with(
-            crate::core::space::Mapping::new(
-                Region::ram("sram", Arc::clone(&secure_ram)),
-                0x2_0000,
-            )
-            .with_masters(crate::core::space::Masters::ALL.secure_only()),
+            rsemu_core::space::Mapping::new(Region::ram("sram", Arc::clone(&secure_ram)), 0x2_0000)
+                .with_masters(rsemu_core::space::Masters::ALL.secure_only()),
         )
         .unwrap();
     program(&d, 9, WORDS, 8, 0x2_0000, 0x200, NSU);

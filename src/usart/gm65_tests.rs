@@ -8,20 +8,20 @@ use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::uart::{Side, links};
-use crate::core::device::Device;
-use crate::core::sched::Budget;
-use crate::dev::gm65::{Gm65, SUCCESS, codes, command};
+use rsemu_bus::uart::{Side, links};
+use rsemu_core::device::Device;
+use rsemu_core::sched::Budget;
+use rsemu_dev_periph::gm65::{Gm65, SUCCESS, codes, command};
 
 #[test]
 fn a_psbt_qr_scanned_through_an_stm32_usart() {
-    use crate::core::clock::GlobalTime;
-    use crate::core::space::{AddressSpace, MemAttrs};
-    use crate::core::value::Width;
-    use crate::dev::stm32::usart::{Usart, Variant};
+    use crate::usart::{Usart, Variant};
+    use rsemu_core::clock::GlobalTime;
+    use rsemu_core::space::{AddressSpace, MemAttrs};
+    use rsemu_core::value::Width;
 
     // USART on end a, the scanner on end b, as `link = "qr"` wires them.
-    let hosts = crate::core::hosts::HostObjects::new();
+    let hosts = rsemu_core::hosts::HostObjects::new();
     let link = links::open(&hosts, "qr").unwrap();
     let usart = Usart::on_link(link.end(Side::A), "link:qr".to_string(), Variant::F4, false);
     let scanner = codes::open(&hosts, "scanner").unwrap();

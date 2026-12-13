@@ -94,7 +94,7 @@
 //! # The pins
 //!
 //! **No data pins.** A USART's transmit pin carries a bit stream, and this
-//! model's data path is [`host::chardev`](crate::host::chardev) — a byte at a
+//! model's data path is [`rsemu_core::host::chardev`] — a byte at a
 //! time, to a terminal. So `TX` and `RX` are not wires and a board does not
 //! connect them to a GPIO's alternate-function inputs. Firmware still
 //! configures `MODER` and `AFR` for its `TX` pin and that configuration is
@@ -115,7 +115,7 @@
 //! transmission by setting DMAT bit in the USART_CR3 register. Data is loaded
 //! from a SRAM area … to the USART_DR register whenever the TXE bit is set";
 //! reception the same with `DMAR` and `RXNE`. The DMA request is a level
-//! ([`st.dma`](super::dma)'s contract), and the controller's ordinary bus
+//! ([`st.dma`]'s contract), and the controller's ordinary bus
 //! access to the data register is what clears the flag, exactly as a CPU read
 //! would — so circular-buffer reception, the pattern every Cube UART driver
 //! uses, fills its ring with no firmware access to the USART at all. Which DMA
@@ -204,7 +204,7 @@
 //! # A single-wire link
 //!
 //! `swi = "<link>"` makes the USART the host end of a
-//! [`bus::swi`](crate::bus::swi) link instead of a character port — the way a
+//! [`rsemu_bus::swi`] link instead of a character port — the way a
 //! board drives a Microchip CryptoAuthentication part over its single-wire
 //! interface: a USART in half-duplex (`CR3.HDSEL`) at 230.4 kBaud 7N1, one
 //! frame per logical bit (DS40002249B §8.1). Every Coldcard puts its SE1 on
@@ -237,7 +237,7 @@
 //! # A link to another device
 //!
 //! `link = "<name>"` puts the USART on one end (`side`, default `"a"`) of a
-//! [`bus::uart`](crate::bus::uart) link instead of a character port: the
+//! [`rsemu_bus::uart`] link instead of a character port: the
 //! serial line runs to another chip on the same board — a barcode scanner,
 //! a modem — rather than out of the machine, so nothing on it is recorded
 //! as host input. The bytes the other end has sent and this USART has not
@@ -269,7 +269,9 @@
 //! the interface-level analysis of the Coldcard SE1 driver on rsemu #27.
 //! No emulator source of any licence was consulted (`ROADMAP.md` §1).
 //!
-//! [`machines/stm32f407.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/stm32f407.machine
+//! [`machines/stm32f407.machine`]: https://github.com/rsemu/rsemu-dev-stm32/blob/master/machines/stm32f407.machine
+//!
+//! [`st.dma`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dma/
 
 use ::core::fmt;
 use alloc::boxed::Box;
@@ -277,24 +279,24 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 
-use crate::bus::swi::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::swi::{
     PS_PER_SECOND, SwiLink, TOKEN_FRAME_PS, TURNAROUND_NS, Token, UartFrame, receive,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::BusError;
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::sched::{Budget, Consumed};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::host::chardev::{CharDevice, InputListener, ports};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::BusError;
+use rsemu_core::error::{Error, Result};
+use rsemu_core::host::chardev::{CharDevice, InputListener, ports};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::sched::{Budget, Consumed};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.usart";
@@ -832,7 +834,7 @@ struct Registers {
     kernel_hz: u64,
     /// `link = "<name>"`: [`Registers::port`] is this end of a link to
     /// another device, whose bytes in flight are machine state.
-    link: Option<Arc<crate::bus::uart::LinkEnd>>,
+    link: Option<Arc<rsemu_bus::uart::LinkEnd>>,
     /// `timing = "tick"` on a `link`: lazily advanced as under `"brr"`
     /// ([`Registers::timed`] is set too), but a frame is one tick of the
     /// clock domain and `BRR` is not read (see the module documentation).
@@ -857,8 +859,8 @@ struct Registers {
 #[cfg(feature = "dev-stm32-dma")]
 #[derive(Debug, Default)]
 struct Demand {
-    rx: alloc::vec::Vec<crate::dev::stm32::dma::OnDemand>,
-    tx: alloc::vec::Vec<crate::dev::stm32::dma::OnDemand>,
+    rx: alloc::vec::Vec<crate::dma::OnDemand>,
+    tx: alloc::vec::Vec<crate::dma::OnDemand>,
 }
 
 impl fmt::Debug for Registers {
@@ -1672,7 +1674,7 @@ impl Registers {
     /// firmware that polls a status flag reads it in a loop. Those return
     /// before a pin's lock is taken.
     ///
-    /// [`Wire::set`]: crate::core::wire::Wire::set
+    /// [`Wire::set`]: rsemu_core::wire::Wire::set
     fn refresh_irq(&self) {
         self.drive_pins(false);
     }
@@ -1813,7 +1815,7 @@ impl Registers {
     /// device stands ([`Registers::sync`]).
     #[cfg(feature = "dev-stm32-dma")]
     fn claim_on_demand(&self) {
-        use crate::dev::stm32::dma::RequestPin;
+        use crate::dma::RequestPin;
         let claim = |port: Option<WireSource>| {
             let mut out = alloc::vec::Vec::new();
             if let Some(port) = port {
@@ -1829,7 +1831,7 @@ impl Registers {
                     #[cfg(feature = "dev-stm32-dmamux")]
                     if let Some(pin) = sink
                         .as_any()
-                        .and_then(|a| a.downcast_ref::<crate::dev::stm32::dmamux::InputPin>())
+                        .and_then(|a| a.downcast_ref::<crate::dmamux::InputPin>())
                         && let Some(handle) = pin.serve_on_demand(id)
                     {
                         out.push(handle);
@@ -2536,8 +2538,8 @@ impl Usart {
         let usart = match swi {
             None if link.is_some() => {
                 let name = link.unwrap_or_default();
-                let side = crate::bus::uart::Side::parse(side).unwrap_or(crate::bus::uart::Side::A);
-                let end = crate::bus::uart::links::attach(props, &name)?.end(side);
+                let side = rsemu_bus::uart::Side::parse(side).unwrap_or(rsemu_bus::uart::Side::A);
+                let end = rsemu_bus::uart::links::attach(props, &name)?.end(side);
                 Usart::on_link(end, format!("link:{name}"), variant, lpuart)
             }
             None => {
@@ -2574,10 +2576,11 @@ impl Usart {
                             .to_string(),
                     ));
                 };
-                let link = crate::bus::swi::links::attach(props, &link_name)?;
+                let link = rsemu_bus::swi::links::attach(props, &link_name)?;
                 // The line is the link; the port is a private one nothing
                 // reaches, so a USART on a single wire never takes the console.
-                let port: Arc<dyn CharDevice> = Arc::new(crate::host::chardev::CharPort::new());
+                let port: Arc<dyn CharDevice> =
+                    Arc::new(rsemu_core::host::chardev::CharPort::new());
                 Usart::build(port, format!("swi:{link_name}"), variant, lpuart)
                     .timed()
                     .with_swi(link, kernel_hz)
@@ -2637,7 +2640,7 @@ impl Usart {
     /// snapshot.
     #[must_use]
     pub fn on_link(
-        end: Arc<crate::bus::uart::LinkEnd>,
+        end: Arc<rsemu_bus::uart::LinkEnd>,
         port_name: String,
         variant: Variant,
         lpuart: bool,
@@ -2916,7 +2919,7 @@ impl Device for Usart {
         // port's queues are deliberately absent: what a user has typed and
         // not yet been read, and what the terminal has shown, are the host's
         // state and not the machine's (`ROADMAP.md` §4.5).
-        crate::bus::uart::save_in_flight(self.regs.link.as_deref(), w)
+        rsemu_bus::uart::save_in_flight(self.regs.link.as_deref(), w)
     }
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
@@ -2972,7 +2975,7 @@ impl Device for Usart {
         state.line.rx_err = r.read_u32()? & (SR_FE | SR_NF | SR_PE);
         state.line.rto_at = r.read_u64()?;
         state.line.swi_at = r.read_u64()?;
-        crate::bus::uart::load_in_flight(self.regs.link.as_deref(), r)?;
+        rsemu_bus::uart::load_in_flight(self.regs.link.as_deref(), r)?;
         {
             let mut guard = self.regs.state.lock();
             *guard = state;
@@ -3195,7 +3198,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -3204,14 +3207,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Usart::new(props)?)))
 }
 
 /// Register this class's snapshot upgrade steps.
 ///
-/// `crate::machine::default_migrations` calls this, so a save state written by
-/// an older build loads through [`Machine::load`](crate::machine::Machine::load)
+/// `rsemu_core::machine::default_migrations` calls this, so a save state written by
+/// an older build loads through [`Machine::load`](rsemu_core::machine::Machine::load)
 /// with nothing for the caller to arrange.
 ///
 /// # v2 -> v3: the receiver timeout and the single wire
@@ -3232,7 +3235,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered for this class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 2, |r, out| {
         let body = r.take(r.remaining())?;
         out.extend_from_slice(body);

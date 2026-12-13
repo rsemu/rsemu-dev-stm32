@@ -44,18 +44,18 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{
     AccessConstraints, FlashLayout, Mapping, MemAttrs, MemOps, MemResult, Perms, RamStore, Region,
     RegionRef,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::value::{Endian, Width};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::value::{Endian, Width};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "st.flash-f0";
@@ -416,7 +416,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -425,7 +425,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(FlashF0::new(props)?)))
 }
 

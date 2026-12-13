@@ -19,8 +19,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -38,8 +39,8 @@ const HASH_DIGEST: u64 = 0x4802_1710;
 /// interpreter, unless `RSEMU_V7M_ENGINE` names another — which is how every
 /// test in this file is run again under `engine = "jit"` and `"jit-host"`,
 /// the translated engines that must leave the guest exactly where the
-/// interpreter does (`cpu::arm::v7m::engine`).
-fn engine_from_env(options: &mut crate::common::machine::BuildOptions) {
+/// interpreter does (`rsemu_cpu_arm::v7m::engine`).
+fn engine_from_env(options: &mut rsemu_core::machine::BuildOptions) {
     if let Ok(engine) = std::env::var("RSEMU_V7M_ENGINE") {
         options
             .resolve
@@ -54,7 +55,7 @@ fn boot() -> Machine {
     engine_from_env(&mut options);
     options.realize.media.insert("firmware", IDLE.to_vec());
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"))
 }
 

@@ -42,7 +42,7 @@
 //!
 //! A real die's 96 bits are a wafer position and lot number. Here they come
 //! from the board's `seed` mixed with the instance path, exactly as `st.rng`'s
-//! numbers and `atmel.atecc`'s serial do ([`crate::core::rand`]): two runs of
+//! numbers and `atmel.atecc`'s serial do ([`rsemu_core::rand`]): two runs of
 //! one board see one ID, `-p seed=…` deals another, and nothing reads the host.
 //!
 //! # The ADC's calibration word
@@ -77,15 +77,15 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::rand::{Stream, derive_seed};
-use crate::core::space::{MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter};
-use crate::core::sync::{LockRank, Mutex};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::rand::{Stream, derive_seed};
+use rsemu_core::space::{MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter};
+use rsemu_core::sync::{LockRank, Mutex};
 
 /// The class name a `.machine` file uses.
 pub const CLASS_NAME: &str = "st.devinfo";
@@ -365,7 +365,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -374,7 +374,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Devinfo::new(props)?)))
 }
 

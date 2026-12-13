@@ -19,9 +19,10 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::spi::{ChipSelect, buses};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::props::Props;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -60,7 +61,7 @@ fn boot(board: &str) -> (Machine, u32, [u8; 3]) {
     bus.attach(ChipSelect(0), nor.slave())
         .expect("chip select 0 is free");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     (machine, results, id)
 }

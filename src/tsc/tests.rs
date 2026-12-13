@@ -1,11 +1,11 @@
 use super::*;
 
-use crate::core::hosts::HostObjects;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::hosts::HostObjects;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 fn tsc() -> Tsc {
     Tsc::build(&Config::default())

@@ -4,13 +4,13 @@ use super::*;
 
 use alloc::vec::Vec;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::{RamStore, Region as MemRegion};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
-use crate::dev::lcd::panel::read_frame;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::{RamStore, Region as MemRegion};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
+use rsemu_dev_display::lcd::panel::read_frame;
 
 /// Where the RAM under every rig starts, and how much there is.
 const RAM: u32 = 0x2400_0000;
@@ -720,8 +720,8 @@ fn the_class_is_registrable_and_agrees_with_its_schema() {
 #[cfg(feature = "bus-dsi")]
 #[test]
 fn the_pixel_source_is_the_active_area_whatever_the_glass() {
-    use crate::bus::dsi::SourcePort;
-    use crate::core::device::{Export, ExportId};
+    use rsemu_bus::dsi::SourcePort;
+    use rsemu_core::device::{Export, ExportId};
     // A glass narrower than the active area: the panel seam crops, the DSI
     // output does not.
     let rig = Rig::new(2, 2);

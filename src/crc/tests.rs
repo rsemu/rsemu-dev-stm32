@@ -1,9 +1,9 @@
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::Level;
 use alloc::vec::Vec;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::Level;
 
 /// The check string every CRC catalogue uses, and the one the arithmetic
 /// below is exercised with.

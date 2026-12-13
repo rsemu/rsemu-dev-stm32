@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::props::Value;
+use rsemu_core::props::Value;
 
 fn flash() -> FlashF0 {
     FlashF0::new(&Props::new().with("size", Value::from(32u64 * 1024))).unwrap()
@@ -39,7 +39,7 @@ fn unlock_program_erase() {
 }
 
 fn round_trip(saved: &dyn Device, restored: &dyn Device) {
-    use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+    use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
     let class = saved.class();
     let mut shape = MachineShape::new();
     shape.add_device("dev", class.name).unwrap();

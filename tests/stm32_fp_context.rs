@@ -27,8 +27,9 @@ mod common;
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -41,7 +42,7 @@ const BODY: &str = include_str!("fixtures/fpcontext.S");
 const TOHOST: u64 = 0x2000_0000;
 const LOG: u64 = 0x2000_0008;
 
-/// The corpus prologue's contract (`cpu::arm::v7m::conformance::PROLOGUE`),
+/// The corpus prologue's contract (`rsemu_cpu_arm::v7m::conformance::PROLOGUE`),
 /// for an image in flash at `0x08000000`: the vector table holds absolute
 /// flash addresses, so it is right whether the core fetches it through a
 /// boot alias at zero (the F427) or from `0x08000000` (the H743).
@@ -212,7 +213,7 @@ fn boot(board: &str, engine: &str, image: &[u8]) -> Machine {
         .with_param("engine", engine.to_string());
     options.realize.media.insert("firmware", image.to_vec());
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"))
 }
 

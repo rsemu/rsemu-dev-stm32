@@ -15,7 +15,7 @@
 //!   out of reset, following `D2PPRE1`, or `hsi_ker_ck` when selected, so a
 //!   `BRR` computed from either gives the baud rate it was computed for.
 //!
-//! The far end of UART4 is a `bus::uart` link the test holds. The core
+//! The far end of UART4 is a `rsemu_bus::uart` link the test holds. The core
 //! turns the clocks on and spins; the test programs the peripherals through
 //! the bus as firmware would, in HAL's order.
 //!
@@ -30,10 +30,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::chardev::CharDevice;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::uart::{LinkEnd, Side, links};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::CharDevice;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -133,7 +134,7 @@ fn boot() -> (Machine, Arc<LinkEnd>) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware());
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(BOARD, &source, &registry, &options)
+    let m = rsemu_core::machine::build(BOARD, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let link = links::open(&options.realize.hosts, "peer").expect("UART4 opened it");
     let mut m = m;

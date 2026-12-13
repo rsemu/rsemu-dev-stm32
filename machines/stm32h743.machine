@@ -27,7 +27,7 @@
 # and the LTDC's pixel clock is `pixclk`: the RCC's PLL3, which makes the
 # LTDC kernel clock on the part, is not modelled, so the board fixes it at
 # 24 MHz and the frame rate follows from the totals firmware programs. A
-# host shows the panel through `host::display::panel`.
+# host shows the panel through `rsemu_dev_display::lcd::panel_display`.
 #
 # The peripherals Passport and the OneKey boards reach for are here: SPI1-6
 # (the H7's FIFO-and-TSIZE block, each a master on a named SPI bus, `spi1`

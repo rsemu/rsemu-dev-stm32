@@ -1,11 +1,11 @@
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::RamStore;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicBool, Ordering};
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
 use alloc::vec::Vec;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::RamStore;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicBool, Ordering};
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 const BCR1: u64 = 0x00;
 const BTR1: u64 = 0x04;
@@ -409,7 +409,7 @@ fn an_enabled_bank_with_nothing_attached_reads_zero_and_drops_writes() {
     store(&d, 0, 0xffff_ffff, 4).expect("dropped");
     // With a bus attached, the space's own policy is what answers.
     let bus = Arc::new(
-        AddressSpace::new("fmcbus", 28).with_unassigned(crate::core::space::UnassignedPolicy::ONES),
+        AddressSpace::new("fmcbus", 28).with_unassigned(rsemu_core::space::UnassignedPolicy::ONES),
     );
     d.attach_bus(bus);
     assert_eq!(load(&d, 0, 2), Ok(0xffff));

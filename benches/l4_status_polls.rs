@@ -4,7 +4,7 @@
 //! ×0.05 of real time and named where the time went: every access the core
 //! makes going through `st.firewall`'s filter, and status polls — RNG
 //! `SR.DRDY`, SPI `SR.TXE`/`BSY`, USART `ISR.TC`/`RXNE` — that idle skipping
-//! (`core::idle`) could not confirm. That firmware is proprietary; this one
+//! (`rsemu_core::idle`) could not confirm. That firmware is proprietary; this one
 //! is a few hundred bytes assembled here and does the same things on the
 //! same board, so the numbers can be reproduced by anybody.
 //!
@@ -50,7 +50,7 @@
 //! `jit-host` (the last two need `cpu-arm-v7m-lift` and `jit`). Behind the
 //! firewall's filter every fetch is a device access, so the translated
 //! engines admit no block there and the `fw` rows are the interpreter's
-//! whichever is asked for (`cpu::arm::v7m::engine`).
+//! whichever is asked for (`rsemu_cpu_arm::v7m::engine`).
 //!
 //! # Why it checks the guest
 //!
@@ -109,8 +109,9 @@ mod common;
 
 use std::time::Instant;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -222,7 +223,7 @@ fn boot(bus: Bus, idle: bool, mode: u32, engine: &str) -> Machine {
         .push((String::from("engine"), String::from(engine)));
     options.realize.media.insert("firmware", image(mode));
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build("stm32l476", &source(bus, idle), &registry, &options)
+    rsemu_core::machine::build("stm32l476", &source(bus, idle), &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"))
 }
 

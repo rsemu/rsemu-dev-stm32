@@ -28,9 +28,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::chardev::{CharPort, ports};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -79,7 +80,7 @@ fn boot_image(board: &str, image: &[u8]) -> (Machine, Arc<CharPort>) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", image.to_vec());
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     let port = ports::open(&options.realize.hosts, "console").expect("USART1 opened it");
     (m, port)
@@ -537,7 +538,7 @@ fn the_usb_device_comes_onto_the_named_bus_and_hears_a_reset() {
         let mut options = catalog::build_options().expect("the catalog agrees with itself");
         options.realize.media.insert("firmware", IDLE.to_vec());
         let registry = catalog::registry().expect("a registry");
-        let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+        let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
             .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
         let bus = buses::get(&options.realize.hosts, "usb")
             .expect("the host table")
@@ -573,7 +574,7 @@ fn the_usb_frame_timer_runs_on_machine_time_and_a_host_resume_wakes_it() {
         let mut options = catalog::build_options().expect("the catalog agrees with itself");
         options.realize.media.insert("firmware", IDLE.to_vec());
         let registry = catalog::registry().expect("a registry");
-        let mut m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+        let mut m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
             .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
         let bus = buses::get(&options.realize.hosts, "usb")
             .expect("the host table")

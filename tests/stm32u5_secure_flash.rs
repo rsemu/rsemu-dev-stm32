@@ -19,8 +19,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -64,7 +65,7 @@ fn boot() -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", image());
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let mut m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("stm32u585-tz does not realize: {e}"));
     m.run_for(GlobalTime::from_nanos(20_000_000))
         .expect("it runs");

@@ -30,10 +30,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::Machine;
 use rsemu_core::record::{InputLog, Recorder};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -82,7 +83,7 @@ fn boot(hosts: &Arc<HostObjects>) -> Machine {
     options.realize.media.insert("firmware", IDLE.to_vec());
     options.realize.hosts = Arc::clone(hosts);
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build("stm32f205-buttons", &board(), &registry, &options)
+    let mut m = rsemu_core::machine::build("stm32f205-buttons", &board(), &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"));
     m.reset(ResetKind::Cold);
     m

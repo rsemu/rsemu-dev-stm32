@@ -43,8 +43,9 @@ mod common;
 use alloc::vec::Vec;
 extern crate alloc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -537,7 +538,7 @@ fn boot_with(
     let slot = rsemu_dev_storage::sd::slots::open(&options.realize.hosts, slot_name)
         .expect("a socket of this build's");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build("stm32f4-sdio-test", BOARD, &registry, &options)
+    let machine = rsemu_core::machine::build("stm32f4-sdio-test", BOARD, &registry, &options)
         .expect("it realizes");
     (machine, slot)
 }

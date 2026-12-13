@@ -371,7 +371,7 @@ def tsc(p):
         f"  # TSC, the touch sensing controller ({manual}; src/tsc.rs)",
         "  # ---------------------------------------------------------------------",
         "  # Eight analog I/O groups, timed on HCLK. What its electrodes read is the",
-        "  # host object `tsc` (`dev::stm32::tsc::touch`): untouched, every channel",
+        "  # host object `tsc` (`rsemu_dev_stm32::tsc::touch`): untouched, every channel",
         "  # counts a flat 1000; a full finger takes 200 off. `keys` names keys over",
         "  # the electrodes for the host keyboard. The AF9 pins are not modelled:",
         "  # the electrodes are the host object, not the GPIO pads.",

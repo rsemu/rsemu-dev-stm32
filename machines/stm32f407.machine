@@ -116,7 +116,7 @@ machine "stm32f407" {
   #                              Faster, and indistinguishable to firmware that
   #                              only drives the peripheral.
   #
-  # **A transfer costs the same virtual time either way** -- `bus::i2c` fixes
+  # **A transfer costs the same virtual time either way** -- `rsemu_bus::i2c` fixes
   # the half-period count of a START, a byte and a STOP, and `CCR` decides what
   # a half period lasts -- so firmware that polls `SR1` sees one timeline.
   param i2clink = "wired"
@@ -200,7 +200,7 @@ machine "stm32f407" {
   # Second, **the RF side is a host door**, and this is the only device on any
   # board in this tree that opens one on behalf of something outside the
   # machine. A reader tapping the tag is non-deterministic input, so it crosses
-  # through `core::record` on the channel `st25dv-rf:nfc` and
+  # through `rsemu_core::record` on the channel `st25dv-rf:nfc` and
   # `HostObjects::seal` refuses a recorded build that has no such channel. There
   # is no second way in: `src/dev/st25dv/rf.rs` has the argument, and
   # `tests/st25dv_replay.rs` asserts that a recorded session replays to the same
@@ -974,7 +974,7 @@ machine "stm32f407" {
   #   TIM9's only interrupt share position 25; EXTI lines 5 through 9 share 23
   #   and 10 through 15 share 40. Those are wired-OR on the die and are a fan-in
   #   here: several `wire` statements naming one `cpu.irq{n}`, which
-  #   `core::wire` resolves. They are written out one per source, which is what
+  #   `rsemu_core::wire` resolves. They are written out one per source, which is what
   #   `ROADMAP.md` §5 asks for.
   # * **A source can have more than one position.** An advanced timer splits
   #   its interrupt four ways — break, update, trigger/commutation, and
@@ -1335,7 +1335,7 @@ machine "stm32f407" {
   #
   # USART2's own pins are likewise unwired, and that is a *modelling* decision
   # rather than an omission: the USART's data path is the character seam in
-  # `host::chardev`, not a bit stream on a wire, so `gpioa.af2` and `gpioa.af3`
+  # `rsemu_core::host::chardev`, not a bit stream on a wire, so `gpioa.af2` and `gpioa.af3`
   # have nothing to carry. The GPIO's alternate-function inputs exist for the
   # peripherals whose pin genuinely is a level — an SPI clock, a chip select, a
   # timer's compare output.
@@ -1517,7 +1517,7 @@ machine "stm32f407" {
   # -- I2C: the interrupt pair, then the two open-drain nets -----------------
   #
   # Each of SCL and SDA is *two* statements, because on a board it is one wire
-  # every device may pull low; `bus::i2c::wires` resolves that as a wired-AND,
+  # every device may pull low; `rsemu_bus::i2c::wires` resolves that as a wired-AND,
   # so clock stretching and arbitration are levels rather than flags.
   wire i2c1.ev -> cpu.irq31
   wire i2c1.er -> cpu.irq32

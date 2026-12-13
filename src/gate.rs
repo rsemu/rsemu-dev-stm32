@@ -35,7 +35,7 @@
 //!
 //! **A byte in flight is not modelled.** Removing the clock from a USART
 //! mid-character would corrupt that character on the die; here a character
-//! crosses the [`chardev`](crate::host::chardev) seam in one indivisible step
+//! crosses the [`chardev`](rsemu_core::host::chardev) seam in one indivisible step
 //! at the `TDR`/`DR` write, so there is never a frame half-shifted for the
 //! gate to interrupt. Nothing is lost by the simplification and a guest cannot
 //! tell: the byte either left before the gate shut or was never written.
@@ -61,7 +61,7 @@
 //!
 //! # An unwired pin is a clocked peripheral
 //!
-//! The rule comes from [`st.firewall`](super::firewall), which grew a `clken`
+//! The rule comes from [`st.firewall`], which grew a `clken`
 //! sink before this module existed: a board that drew the wire has said the
 //! clock is the RCC's to give, and a board that drew none is not a board whose
 //! peripherals are all switched off — it is a board that does not model the
@@ -82,20 +82,20 @@
 //! request line stuck high at a controller that *is* clocked drains a stream
 //! into a peripheral that is switched off, which argues for dropping it.
 //!
-//! Today most devices hold, and [`sdio`](super::sdio), [`sdmmc`](super::sdmmc)
-//! and [`hash`](super::hash) drop `irq`/`dma` on their first gated access.
+//! Today most devices hold, and [`sdio`], [`sdmmc`]
+//! and [`hash`] drop `irq`/`dma` on their first gated access.
 //! Making that uniform wants a device to act on the `enable` pin's edge,
-//! which [`Gated::gate_enable`] now offers: [`tim`](super::tim) takes it,
+//! which [`Gated::gate_enable`] now offers: [`tim`] takes it,
 //! because a counter has to be brought to the edge before the level
-//! changes what its ticks mean. [`sdio`](super::sdio),
-//! [`sdmmc`](super::sdmmc) and [`dcmi`](super::dcmi) re-drive theirs there,
+//! changes what its ticks mean. [`sdio`],
+//! [`sdmmc`] and [`dcmi`] re-drive theirs there,
 //! low without the clock and from the flags with it, because a device a
 //! round's close may pass by (`Device::quiet_between_events`) is otherwise
 //! not looked at again until something reaches it.
 //!
 //! Every lazily advanced device that asks the gate how to advance is also
 //! caught up *before* either level moves ([`Gated::gate_edge`]): the ticks
-//! before the edge go by the level they had. [`tim`](super::tim) does it in
+//! before the edge go by the level they had. [`tim`] does it in
 //! [`Gated::gate_enable`] and [`Gated::gate_reset_level`] instead, which say
 //! which level moved and to what: in a dispatched round it records the edge
 //! for its catch-up to reach rather than moving to the writer, and so reads
@@ -111,13 +111,20 @@
 //! gate pin, and no peripheral's `load` touches this state, so the two cannot
 //! disagree whichever order they load in. Keeping it out of the chunks also
 //! means adopting the gate moves no device's snapshot encoding.
+//!
+//! [`dcmi`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dcmi/
+//! [`hash`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/hash/
+//! [`sdio`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/sdio/
+//! [`sdmmc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/sdmmc/
+//! [`st.firewall`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/firewall/
+//! [`tim`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/tim/
 
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
-use crate::core::device::SinkPin;
-use crate::core::sync::{AtomicBool, LockRank, Mutex, Ordering};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink};
+use rsemu_core::device::SinkPin;
+use rsemu_core::sync::{AtomicBool, LockRank, Mutex, Ordering};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink};
 
 /// The name of the clock-enable input: `RCC_xxENR`'s bit for this peripheral.
 pub const ENABLE_PIN: &str = "enable";
@@ -332,7 +339,7 @@ impl WireSink for GatePin {
 
 /// The sink for `enable` or `reset`, or `None` for any other port name.
 ///
-/// A device's [`Device::sink`](crate::core::device::Device::sink) offers this
+/// A device's [`Device::sink`](rsemu_core::device::Device::sink) offers this
 /// first and falls through to its own pins:
 ///
 /// ```ignore
@@ -373,9 +380,9 @@ where
 /// and so that the two names are spelled in exactly one place.
 #[must_use]
 pub fn ports(
-    schema: crate::machine::validate::ClassSchema,
-) -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::PortDir;
+    schema: rsemu_core::machine::validate::ClassSchema,
+) -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::PortDir;
     schema
         .port(ENABLE_PIN, PortDir::In)
         .port(RESET_PIN, PortDir::In)

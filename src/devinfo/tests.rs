@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::props::Value;
+use rsemu_core::props::Value;
 
 /// The U5 layout, as `machines/stm32u575.machine` writes it.
 fn u5(seed: u64) -> Devinfo {
@@ -121,7 +121,7 @@ fn a_wb_block_has_uid64_with_st_s_company_id() {
 
 #[test]
 fn the_snapshot_round_trips_as_an_empty_chunk() {
-    use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+    use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
     let saved = u5(1);
     let mut shape = MachineShape::new();
     shape.add_device("devinfo", CLASS_NAME).unwrap();

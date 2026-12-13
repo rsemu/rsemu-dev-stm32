@@ -1,12 +1,12 @@
 //! The H7 SPI driven through its registers, as a guest drives it.
 
 use super::*;
-use crate::bus::spi::SpiSlave;
-use crate::core::props::Value;
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::Wire;
-use crate::core::wire::WireIdAllocator;
+use rsemu_bus::spi::SpiSlave;
+use rsemu_core::props::Value;
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::Wire;
+use rsemu_core::wire::WireIdAllocator;
 
 /// A slave that answers each word with the complement of the one before.
 #[derive(Debug)]
@@ -615,7 +615,7 @@ fn properties_are_checked() {
 #[cfg(feature = "dev-flash-spinor")]
 #[test]
 fn the_jedec_id_of_a_spinor_comes_back() {
-    use crate::dev::flash::SpiNor;
+    use rsemu_dev_storage::flash::SpiNor;
 
     let h = harness(16);
     let part = SpiNor::new(&Props::new().with("size", Value::Size(1024 * 1024))).expect("a part");

@@ -4,7 +4,7 @@
 //! # Which family, and why a second file
 //!
 //! **ST's RM0090 (`STM32F405/415`, `F407/417`, `F427/437`, `F429/439`), §31.**
-//! [`crate::dev::stm32::sdmmc`] is the *other* one — the H7's SDMMC of RM0433
+//! [`crate::sdmmc`] is the *other* one — the H7's SDMMC of RM0433
 //! §55 — and its header spends a page on why the two cannot be one model with a
 //! `variant` property. Everything it says there is still true, so this file
 //! only records what is on the other side of each of those sentences:
@@ -96,7 +96,7 @@
 //!
 //! One output pin, `irq`, driven from `STA & MASK` reduced to a level, with no
 //! interrupt number anywhere in this file — the argument is
-//! [`crate::dev::stm32::sdmmc`]'s and it is unchanged. On an F407 the board
+//! [`crate::sdmmc`]'s and it is unchanged. On an F407 the board
 //! writes `wire sdio.irq -> cpu.irq49`, 49 being SDIO's position in RM0090
 //! Table 62.
 //!
@@ -156,7 +156,7 @@
 //! nothing on the part either — the card stops clocking DAT when the FIFO
 //! fills.
 //!
-//! The paced path is [lazily advanced](crate::core::sched): the scheduler
+//! The paced path is [lazily advanced](rsemu_core::sched): the scheduler
 //! catches the block up before an access is answered, and an event is
 //! published for the next word or CRC only when something outside a read
 //! has to see it — an interrupt enabled in `MASK`, or `DMAEN`. Not modelled:
@@ -180,7 +180,7 @@
 //!   facts about the part, so both live in the board file.
 //! * **ST, RM0351** for the L4's `SDMMC1`, §47, which is the same block.
 //! * The SD Association's *Physical Layer Simplified Specification* for what
-//!   the other end of the link does — but only through [`crate::dev::sd`],
+//!   the other end of the link does — but only through [`rsemu_dev_storage::sd`],
 //!   never here. There is not one SD command index in this file.
 //!
 //! No emulator source of any licence was consulted, and no operating system's
@@ -192,20 +192,20 @@ use alloc::collections::VecDeque;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{DmaPeripheral, Level, WireId, WireSource};
-use crate::dev::sd::card::{Data, Reply, SdCard};
-use crate::dev::sd::slots::{self, Slot};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{DmaPeripheral, Level, WireId, WireSource};
+use rsemu_dev_storage::sd::card::{Data, Reply, SdCard};
+use rsemu_dev_storage::sd::slots::{self, Slot};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "stm32.sdio";
@@ -244,11 +244,11 @@ const HALF_WORDS: usize = 8;
 
 /// Where this controller's register lock sits in the ranked order.
 ///
-/// The same rung [`crate::dev::stm32::sdmmc`] uses, and for the same reason:
+/// The same rung [`crate::sdmmc`] uses, and for the same reason:
 /// the lock **is** held across the call into the card, because moving a block
 /// is one step and dropping the lock half way would let a second access see a
 /// half-updated `DCOUNT`. The ladder is written out on
-/// [`crate::dev::sd::slots::SLOT_RANK`].
+/// [`rsemu_dev_storage::sd::slots::SLOT_RANK`].
 pub const REGISTER_RANK: LockRank = LockRank::new(0x4d00);
 
 /// The rank of this controller's two output cells.
@@ -849,7 +849,9 @@ impl Sdio {
     /// [`Error::Property`] if a property is missing or of the wrong kind.
     pub fn new(props: &Props) -> Result<Sdio> {
         let mut r = props.reader();
-        let slot_name = r.or_str("slot", crate::dev::sd::DEFAULT_SLOT)?.to_string();
+        let slot_name = r
+            .or_str("slot", rsemu_dev_storage::sd::DEFAULT_SLOT)?
+            .to_string();
         r.finish()?;
         // Built from a machine file, the block is always clocked: it is lazily
         // advanced, so the builder requires its `clock` (the module's
@@ -857,7 +859,7 @@ impl Sdio {
         // `props`, which is why this is not a test of the property.
         // Acquiring the socket is allocation, not an outward action: the card
         // may not have been constructed yet, and whichever end runs first
-        // creates the rendezvous (`core::hosts`).
+        // creates the rendezvous (`rsemu_core::hosts`).
         let slot = slots::attach(props, &slot_name)?;
         Ok(Sdio::with_slot_clocked(slot, slot_name, true))
     }
@@ -1931,7 +1933,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1940,7 +1942,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Sdio::new(props)?)))
 }
 
@@ -1956,7 +1958,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered for this class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         let body = r.take(r.remaining())?;
         out.extend_from_slice(body);

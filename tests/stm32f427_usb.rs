@@ -18,9 +18,9 @@
 
 mod common;
 
-use crate::common::host::display::panel::capture;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -124,9 +124,9 @@ fn boot() -> Machine {
     let entry = catalog::machine("stm32f427").expect("this build ships stm32f427");
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware());
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    match crate::common::machine::build(entry.name, entry.source, &registry, &options) {
+    match rsemu_core::machine::build(entry.name, entry.source, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     }

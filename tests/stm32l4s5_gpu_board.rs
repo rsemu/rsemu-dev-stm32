@@ -35,10 +35,11 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use crate::common::machine::realize::Instance;
-use crate::common::machine::sources::MemoryLoader;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::sources::MemoryLoader;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_display::sitronix::st77xx::St77xx;
@@ -831,7 +832,7 @@ fn board_with(main: Vec<u8>, gpu: Vec<u8>, quantum: Option<GlobalTime>) -> (Mach
         },
     );
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build_with_includes(
+    let m = rsemu_core::machine::build_with_includes(
         "stm32l4s5-gpu.machine",
         text,
         &mut loader,

@@ -189,7 +189,7 @@
 //! A wired edge is a scheduler event only where something might watch it.
 //! When every party on the nets is one of the SPI fabric's own slave pins,
 //! of a part that cares only in what order its levels came
-//! ([`crate::bus::spi`], *Frame-level delivery on a wired link*, and
+//! ([`rsemu_bus::spi`], *Frame-level delivery on a wired link*, and
 //! [`frame_peers`]), the block publishes the frame's end as its event and,
 //! whenever it is caught up, drives every edge that has fallen due, in order,
 //! exactly as it would one wake-up at a time — `stm32.spi`'s rule, which
@@ -239,24 +239,24 @@ use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
-use crate::bus::spi::{
+#[cfg(feature = "dev-stm32-dma")]
+use crate::dma::OnDemand;
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, Link, MAX_CHIP_SELECTS, MasterNets, Mode, SpiBus, SpiSlave,
     SpiUpstream, buses, frame_end_heard, frame_peers,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-#[cfg(feature = "dev-stm32-dma")]
-use crate::dev::stm32::dma::OnDemand;
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "stm32.spi-h7";
@@ -847,7 +847,7 @@ struct Shared {
     /// Whether anything on the link hears a frame's end: any transactional
     /// link, a wired one delivered edge by edge, or a part a frame-level
     /// wired one reaches that something besides this block can look at
-    /// (`bus::spi::frame_end_heard`). Derived, decided with `delivery`.
+    /// (`rsemu_bus::spi::frame_end_heard`). Derived, decided with `delivery`.
     listened: AtomicBool,
     /// Whether this round's turn-taking makes every instant behaviour
     /// ([`LazyHandle::crowded`]), kept by the scheduler
@@ -860,7 +860,7 @@ struct Shared {
     /// ([`Stm32SpiH7::deliver_per_edge`]).
     per_edge: AtomicBool,
     /// Itself, weakly, to name as the upstream of the parts it clocks a frame
-    /// at a time ([`crate::bus::spi::SlavePins::set_upstream`]).
+    /// at a time ([`rsemu_bus::spi::SlavePins::set_upstream`]).
     this: Weak<Shared>,
     /// The drivers of the `miso` input, as the realizer named them.
     miso_sources: Mutex<Vec<WireId>>,
@@ -1227,7 +1227,7 @@ impl Shared {
                 let pins = self.pins.lock();
                 (pins.sck.clone(), pins.mosi.clone(), pins.nss.clone())
             };
-            let outputs: Vec<&crate::core::wire::Wire> = [&sck, &mosi, &nss]
+            let outputs: Vec<&rsemu_core::wire::Wire> = [&sck, &mosi, &nss]
                 .into_iter()
                 .filter_map(|port| port.as_ref().map(|p| &**p.wire()))
                 .collect();
@@ -1430,7 +1430,7 @@ impl Shared {
     /// peripheral stands.
     #[cfg(feature = "dev-stm32-dma")]
     fn claim_on_demand(&self) {
-        use crate::dev::stm32::dma::RequestPin;
+        use crate::dma::RequestPin;
         let claim = |port: &Option<WireSource>| {
             let mut out = Vec::new();
             if let Some(port) = port {
@@ -1444,7 +1444,7 @@ impl Shared {
                     #[cfg(feature = "dev-stm32-dmamux")]
                     if let Some(pin) = sink
                         .as_any()
-                        .and_then(|a| a.downcast_ref::<crate::dev::stm32::dmamux::InputPin>())
+                        .and_then(|a| a.downcast_ref::<crate::dmamux::InputPin>())
                         && let Some(handle) = pin.serve_on_demand(id)
                     {
                         out.push(handle);
@@ -2541,7 +2541,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -2550,7 +2550,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Stm32SpiH7::new(props)?)))
 }
 

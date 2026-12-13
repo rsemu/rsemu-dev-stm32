@@ -7,10 +7,10 @@ use super::*;
 
 use alloc::vec::Vec;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireId};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireId};
 
 /// A 16-bit general-purpose timer with four channels — a `TIM3`.
 fn general() -> Tim {
@@ -816,7 +816,7 @@ fn advancing_in_one_jump_matches_advancing_tick_by_tick() {
     assert_eq!(peek(&one, OFF_CNT), peek(&many, OFF_CNT));
     assert_eq!(peek(&one, OFF_SR), peek(&many, OFF_SR));
     assert_eq!(one.next_event(), many.next_event());
-    // One lock at a time: `core::sync` ranks them, and two of the same rank
+    // One lock at a time: `rsemu_core::sync` ranks them, and two of the same rank
     // held at once is a violation whoever owns them.
     let one_regs = *one.shared.regs.read();
     let many_regs = *many.shared.regs.read();
@@ -1160,19 +1160,19 @@ fn the_class_is_registrable_and_agrees_with_its_schema() {
 
 #[test]
 fn a_board_binds_the_clock_and_the_scheduler_advances_the_counter() {
-    use crate::core::clock::GlobalTime;
-    use crate::core::value::Width;
+    use rsemu_core::clock::GlobalTime;
+    use rsemu_core::value::Width;
 
-    let mut options = crate::machine::BuildOptions::new();
+    let mut options = rsemu_core::machine::BuildOptions::new();
     options.classes.insert(schema());
-    for s in crate::machine::builtin::schemas() {
+    for s in rsemu_core::machine::builtin::schemas() {
         options.classes.insert(s);
     }
     bind(&mut options.bindings).expect("nothing else claims st.tim");
-    crate::machine::builtin::bind(&mut options.bindings).expect("ram");
+    rsemu_core::machine::builtin::bind(&mut options.bindings).expect("ram");
     let mut registry = Registry::new();
     register(&mut registry).expect("nothing else claims st.tim");
-    crate::machine::builtin::register(&mut registry).expect("ram");
+    rsemu_core::machine::builtin::register(&mut registry).expect("ram");
 
     // The wiring a board writes, minus the `wire tim3.irq -> cpu.irq29` line
     // that needs a core to land on. `clock = hse * 21 / 2` is 84 MHz: an F4's
@@ -1187,8 +1187,8 @@ fn a_board_binds_the_clock_and_the_scheduler_advances_the_counter() {
         "  map mem 0x40000400 size 0x50 = tim3\n",
         "}\n"
     );
-    let mut machine =
-        crate::machine::build("t.machine", text, &registry, &options).expect("the board builds");
+    let mut machine = rsemu_core::machine::build("t.machine", text, &registry, &options)
+        .expect("the board builds");
 
     let space = Arc::clone(machine.space("mem").expect("mem"));
     let base = 0x4000_0400u64;
@@ -1803,26 +1803,26 @@ machine "tim-dma" {
 #[cfg(feature = "dev-stm32-dma")]
 #[test]
 fn a_timer_update_drives_a_dma_burst_end_to_end() {
-    use crate::core::clock::GlobalTime;
-    use crate::core::value::Width;
-    use crate::dev::stm32::dma;
+    use crate::dma;
+    use rsemu_core::clock::GlobalTime;
+    use rsemu_core::value::Width;
 
-    let mut options = crate::machine::BuildOptions::new();
+    let mut options = rsemu_core::machine::BuildOptions::new();
     options.classes.insert(schema());
     options.classes.insert(dma::schema());
-    for s in crate::machine::builtin::schemas() {
+    for s in rsemu_core::machine::builtin::schemas() {
         options.classes.insert(s);
     }
     bind(&mut options.bindings).expect("st.tim");
     dma::bind(&mut options.bindings).expect("st.dma");
-    crate::machine::builtin::bind(&mut options.bindings).expect("ram");
+    rsemu_core::machine::builtin::bind(&mut options.bindings).expect("ram");
     let mut registry = Registry::new();
     register(&mut registry).expect("st.tim");
     dma::register(&mut registry).expect("st.dma");
-    crate::machine::builtin::register(&mut registry).expect("ram");
+    rsemu_core::machine::builtin::register(&mut registry).expect("ram");
 
     let mut machine =
-        match crate::machine::build("tim-dma.machine", TIM_DMA_BOARD, &registry, &options) {
+        match rsemu_core::machine::build("tim-dma.machine", TIM_DMA_BOARD, &registry, &options) {
             Ok(m) => m,
             Err(e) => panic!("{e}"),
         };
@@ -2742,7 +2742,7 @@ struct Slotted {
     walked: Arc<AtomicU32>,
 }
 
-impl crate::core::sched::LazyDevice for Slotted {
+impl rsemu_core::sched::LazyDevice for Slotted {
     fn current_tick(&self) -> u64 {
         Device::current_tick(&*self.tim)
     }
@@ -2762,7 +2762,7 @@ type Seen = (u32, u32, bool);
 /// reads `CNT` and `SR` and notes them with the interrupt pin's level; on
 /// cycle `clear_at` it then writes `SR` to zero.
 struct Reader {
-    cursor: Arc<Mutex<Option<crate::core::sched::TickCursor>>>,
+    cursor: Arc<Mutex<Option<rsemu_core::sched::TickCursor>>>,
     tim: Arc<Tim>,
     irq: WireSource,
     cycles: u64,
@@ -2770,8 +2770,8 @@ struct Reader {
     seen: Arc<Mutex<Vec<Seen>>>,
 }
 
-impl crate::core::sched::Runnable for Reader {
-    fn run(&mut self, budget: crate::core::sched::Budget) -> crate::core::sched::Consumed {
+impl rsemu_core::sched::Runnable for Reader {
+    fn run(&mut self, budget: rsemu_core::sched::Budget) -> rsemu_core::sched::Consumed {
         let cursor = self.cursor.lock().clone().expect("wired");
         let anchor = cursor.anchor();
         let mut allowance = budget.ticks;
@@ -2791,14 +2791,14 @@ impl crate::core::sched::Runnable for Reader {
                 allowance = allowance.min(stop - anchor);
             }
         }
-        crate::core::sched::Consumed::new(used)
+        rsemu_core::sched::Consumed::new(used)
     }
 }
 
 #[test]
 fn a_counter_read_inside_a_round_is_where_the_core_is_without_a_walk_through_the_slot() {
-    use crate::core::clock::{ClockForest, GlobalTime, Rational};
-    use crate::core::sched::{Scheduler, SchedulerConfig};
+    use rsemu_core::clock::{ClockForest, GlobalTime, Rational};
+    use rsemu_core::sched::{Scheduler, SchedulerConfig};
 
     // The core and the timer on one clock, tick for tick: the arrangement in
     // which the timer has a new tick to reach on every access.

@@ -18,13 +18,13 @@ use super::*;
 
 use alloc::vec::Vec;
 
-use crate::bus::i2c::wires::{ControllerWires, pin as line};
-use crate::core::device::{Device, ResetKind};
-use crate::core::props::{Props, Value};
-use crate::core::space::{RegionKind, RegionRef};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireId, WireSource};
-use crate::dev::atmel::at24c::At24c;
+use rsemu_bus::i2c::wires::{ControllerWires, pin as line};
+use rsemu_core::device::{Device, ResetKind};
+use rsemu_core::props::{Props, Value};
+use rsemu_core::space::{RegionKind, RegionRef};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireId, WireSource};
+use rsemu_dev_secure::atmel::at24c::At24c;
 
 // ---------------------------------------------------------------------------
 // Register access
@@ -427,7 +427,7 @@ fn a_debug_read_of_the_data_register_pops_nothing() {
 }
 
 /// tWR for the default EEPROM, in the ticks this test's shared clock counts.
-const DEFAULT_EEPROM_WRITE: u64 = crate::dev::atmel::at24c::DEFAULT_WRITE_TICKS;
+const DEFAULT_EEPROM_WRITE: u64 = rsemu_dev_secure::atmel::at24c::DEFAULT_WRITE_TICKS;
 
 // ---------------------------------------------------------------------------
 // Transfers
@@ -509,7 +509,7 @@ fn an_address_nobody_answers_raises_acknowledge_failure() {
 #[test]
 fn the_clock_control_register_is_what_a_transfer_costs() {
     // §25.6.8: standard mode has Thigh = Tlow = CCR * TPCLK1, and
-    // `bus::i2c` fixes the half-period count of every bus event — so a START,
+    // `rsemu_bus::i2c` fixes the half-period count of every bus event — so a START,
     // an address byte and a STOP cost exactly (4 + 18 + 2) / 2 bit periods.
     let mut board = Board::new(Link::Wired);
     board.init();
@@ -667,7 +667,7 @@ fn a_page_write_snapshotted_between_two_data_bytes_finishes_on_the_restored_boar
         }
         restored.step(1);
     }
-    restored.step(crate::dev::atmel::at24c::DEFAULT_WRITE_TICKS);
+    restored.step(rsemu_dev_secure::atmel::at24c::DEFAULT_WRITE_TICKS);
     assert_eq!(restored.eeprom.byte(0x10), Some(0xa1));
     assert_eq!(restored.eeprom.byte(0x11), Some(0xb2));
     assert_eq!(
@@ -731,7 +731,7 @@ fn a_reset_in_the_middle_of_a_transfer_lets_go_of_the_bus_on_either_link() {
             // And the device that was addressed is reachable again.
             board.init();
             board.write_page(0x50, 0x20, &[0x11]);
-            board.step(crate::dev::atmel::at24c::DEFAULT_WRITE_TICKS);
+            board.step(rsemu_dev_secure::atmel::at24c::DEFAULT_WRITE_TICKS);
             assert_eq!(board.eeprom.byte(0x20), Some(0x11), "{what}");
         }
     }
@@ -1172,7 +1172,7 @@ fn a_dropped_controller_is_freed_with_its_slave_face() {
 // A STOP requested during an address event (issue #104)
 // ---------------------------------------------------------------------------
 
-use crate::core::sync::{AtomicU32, Ordering};
+use rsemu_core::sync::{AtomicU32, Ordering};
 
 /// A part that answers one 7-bit address and counts what it sees.
 #[derive(Debug)]
@@ -1214,7 +1214,7 @@ fn pinged_board(
     Stm32I2c,
     RegionRef,
     Arc<Pinged>,
-    Option<Arc<crate::bus::i2c::wires::SlaveWires>>,
+    Option<Arc<rsemu_bus::i2c::wires::SlaveWires>>,
 ) {
     let part = Arc::new(Pinged {
         address: 0x10,
@@ -1232,7 +1232,7 @@ fn pinged_board(
         Link::Wired => {
             let ctrl = Stm32I2c::with_bus(Link::Wired, None).expect("a wired controller");
             let master: &Arc<ControllerWires> = ctrl.wires();
-            let slave = Arc::new(crate::bus::i2c::wires::SlaveWires::new(
+            let slave = Arc::new(rsemu_bus::i2c::wires::SlaveWires::new(
                 Arc::clone(&part) as Arc<dyn I2cSlave>
             ));
             let scl_ids = [WireId::new(1), WireId::new(2)];

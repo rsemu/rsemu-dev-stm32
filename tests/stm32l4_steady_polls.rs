@@ -34,10 +34,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::chardev::{CharPort, ports};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::{ArmV7m, Engine};
@@ -248,7 +249,7 @@ fn boot(wait: Wait, dma: bool, skip: bool, engine: Engine) -> Board {
         .media
         .insert("firmware", firmware(wait, dma).image());
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, &source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let port = ports::open(&options.realize.hosts, "se").expect("USART1 opened it");
     if wait == Wait::Usart {

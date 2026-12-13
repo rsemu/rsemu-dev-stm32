@@ -429,7 +429,7 @@ dev-stm32-firewall = []
 # published as one container region whose read half is a RamStore (so a fetch
 # never calls into a device) and whose write half is this controller (so a
 # store cannot reach the array without passing CR, the erased-state check and
-# write protection): the directed split core::space::flat already had for a
+# write protection): the directed split rsemu_core::space::flat already had for a
 # Master System cartridge. Key sequences and the wrong-key lock, PSIZE
 # programming on an F4 and 64-bit double-word programming on an L4, erase at
 # the F4's **unequal** sector sizes (RM0090 Table 5) and the L4's uniform
@@ -609,7 +609,7 @@ dev-stm32-i2c = ["dev-stm32", "rsemu-bus/bus-i2c", "rsemu-bus/bus-swi", "rsemu-b
 # and the EV/ER interrupts plus the two DMA request lines. Slave mode --
 # OAR1, OAR2 with OA2MSK, the general call, ADDR/DIR/ADDCODE, NOSTRETCH and OVR
 # -- on the transactional link; the wired link needs a combined bit engine that
-# `bus::i2c` does not have yet, and the module says so. Written from ST RM0351
+# `rsemu_bus::i2c` does not have yet, and the module says so. Written from ST RM0351
 # Rev. 9 chapter 39, cited by section. Needs `bus-i2c` and `dev-stm32`.
 dev-stm32-i2c-v2 = ["dev-stm32", "rsemu-bus/bus-i2c", "rsemu-bus/bus-swi", "rsemu-bus/bus-uart"]
 
@@ -648,7 +648,7 @@ dev-stm32-ipcc = []
 # controller of the F429/F7/H7 (RM0433 S32, RM0090 S16). Two layers of guest
 # memory -- every pixel format, the CLUTs, colour keying, the default colours
 # and the manual's blending in integer arithmetic -- over a background colour,
-# shown on a host display through the panel seam (`host::display::panel`), so
+# shown on a host display through the panel seam (`rsemu_dev_display::lcd::panel_display`), so
 # a parallel-RGB panel is visible with no panel model. The shadow registers
 # reload at once or in vertical blanking; the timing generator walks the
 # programmed totals on the board's pixel clock as a lazily advanced device, so
@@ -756,7 +756,7 @@ dev-stm32-rcc-f0 = []
 # Firmware enables the block, polls SR.DRDY and reads DR, which is what an
 # mbedTLS or lwIP port does on its first handshake, so a part without it is a
 # spin that never ends. The numbers do **not** come from the host: they come
-# from `core::rand`'s seeded SplitMix64, started from the board's `seed`
+# from `rsemu_core::rand`'s seeded SplitMix64, started from the board's `seed`
 # property mixed with this instance's path, so a machine run twice deals the
 # same words and a board with two blocks on it does not deal the same words
 # twice. The stream's position is in the snapshot, or a restore replays numbers

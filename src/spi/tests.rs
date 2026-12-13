@@ -6,10 +6,10 @@
 //! — which is the point: the timing is part of the model.
 
 use super::*;
-use crate::core::props::Value;
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::Wire;
+use rsemu_core::props::Value;
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::Wire;
 
 // ---------------------------------------------------------------------------
 // harness
@@ -90,7 +90,7 @@ fn harness_with(variant: Variant, link: Link) -> Harness {
 /// A `"f7"` peripheral with an [`Echo`] framed to match `bits` on its bus.
 ///
 /// The transactional link asks the *slave* how a word is framed
-/// (`SpiBus::transfer` -> `bus::spi::exchange`), so a test about `DS` has to
+/// (`SpiBus::transfer` -> `rsemu_bus::spi::exchange`), so a test about `DS` has to
 /// frame the peer the same way or it is testing nothing.
 fn fifo_with_echo(bits: u8) -> (Harness, Arc<Echo>) {
     let h = harness_with(Variant::Fifo, Link::Transactional);
@@ -432,7 +432,7 @@ fn a_wired_frame_keeps_an_event_for_every_edge() {
 }
 
 /// With nothing on its nets nothing can watch an edge, and a wired frame is
-/// delivered whole (`bus::spi`, *Frame-level delivery*). With no interrupt
+/// delivered whole (`rsemu_bus::spi`, *Frame-level delivery*). With no interrupt
 /// or DMA enable either, nothing hears its end but a read of the block, so
 /// the end is no event at all — only where `SR` next reads differently
 /// (module docs, *A frame nobody hears is no event*). An interrupt enable
@@ -822,7 +822,7 @@ impl LevelProbe {
 
 /// Wire `port` of `spi` to a fresh probe.
 fn probe_pin(spi: &Stm32Spi, port: &str) -> Arc<LevelProbe> {
-    let ids = crate::core::wire::WireIdAllocator::new();
+    let ids = rsemu_core::wire::WireIdAllocator::new();
     let id = ids.alloc();
     let probe = Arc::new(LevelProbe::default());
     let wire = Wire::builder()
@@ -921,9 +921,9 @@ fn a_debug_read_does_not_drop_a_request() {
 mod with_dma1 {
     use super::*;
 
-    use crate::core::space::{AddressSpace, RamStore, Region as MemRegion, RequesterId};
-    use crate::core::wire::WireIdAllocator;
-    use crate::dev::stm32::dma::{Dma, Variant as DmaVariant};
+    use crate::dma::{Dma, Variant as DmaVariant};
+    use rsemu_core::space::{AddressSpace, RamStore, Region as MemRegion, RequesterId};
+    use rsemu_core::wire::WireIdAllocator;
 
     const RAM_BASE: u64 = 0x2000_0000;
     const RAM_LEN: u64 = 0x1000;
@@ -1866,12 +1866,12 @@ fn the_variant_property_is_optional_and_checked() {
 /// `frxth` says to.
 ///
 /// The proof that this is a controller and not a register model: every byte
-/// below is a frame clocked down [`crate::bus::spi`] into
-/// [`crate::dev::flash::spinor`]'s own command decoder, and the identifier can
+/// below is a frame clocked down [`rsemu_bus::spi`] into
+/// [`rsemu_dev_storage::flash::spinor`]'s own command decoder, and the identifier can
 /// only come back if the frames were right.
 #[cfg(feature = "dev-flash-spinor")]
 fn jedec_through_the_fifo(frxth: bool) -> [u8; 3] {
-    use crate::dev::flash::SpiNor;
+    use rsemu_dev_storage::flash::SpiNor;
 
     let h = harness_with(Variant::Fifo, Link::Transactional);
     let part = SpiNor::new(&Props::new().with("size", Value::Size(1024 * 1024)))
@@ -2075,7 +2075,7 @@ fn a_peripheral_whose_inputs_are_on_nets_is_freed_when_it_is_dropped() {
     let h = harness(Link::Wired);
     let src = WireId::new(1);
     let pin = Device::sink(&h.spi, pin::MISO, &[src]).expect("a MISO input");
-    // Weakly, as a machine's nets hold every sink (`core::device`).
+    // Weakly, as a machine's nets hold every sink (`rsemu_core::device`).
     let miso = Wire::builder()
         .source(src)
         .sink_weak(Arc::downgrade(&pin.sink), pin.line)

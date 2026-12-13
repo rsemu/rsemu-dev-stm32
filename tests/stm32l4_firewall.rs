@@ -28,8 +28,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::error::BusError;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::{AccessPurpose, MemAttrs};
 use rsemu_core::value::Width;
 
@@ -88,7 +89,7 @@ fn boot() -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", vec![0u8; 0x100]);
     let registry = catalog::registry().expect("a registry");
-    match crate::common::machine::build("stm32l4-firewall", BOARD, &registry, &options) {
+    match rsemu_core::machine::build("stm32l4-firewall", BOARD, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     }

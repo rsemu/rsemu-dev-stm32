@@ -35,8 +35,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::state::{Migrations, StateReader, StateWriter};
 
 /// The board's instance path for the serial flash.
@@ -68,8 +69,7 @@ fn boot() -> Machine {
         .media
         .insert("firmware", rsemu_dev_stm32::demo::SPI_FLASH_DEMO);
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
-        .expect("it realizes")
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options).expect("it realizes")
 }
 
 /// The `nor` chunk of a snapshot, as stored.

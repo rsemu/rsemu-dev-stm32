@@ -1,8 +1,8 @@
 # STM32WB CPU2: `st.wb-cpu2`
 
-Consumed by: `src/dev/stm32/wb_cpu2.rs` (the transport) and
-`src/dev/stm32/wb_cpu2/ble.rs` (the BLE stack). It works with `st.ipcc`
-(`src/dev/stm32/ipcc.rs`) and is driven by `st.pwr`'s `C2BOOT`.
+Consumed by: `src/wb_cpu2.rs` (the transport) and
+`src/wb_cpu2/ble.rs` (the BLE stack). It works with `st.ipcc`
+(`src/ipcc.rs`) and is driven by `st.pwr`'s `C2BOOT`.
 
 The WB55's Cortex-M0+ runs ST's wireless stack, an encrypted binary we cannot
 run. This class is a bus master that behaves like that firmware. It serves

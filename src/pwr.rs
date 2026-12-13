@@ -19,7 +19,7 @@
 //! a net is the honest model; it is also the only model that does not put one
 //! device-rank lock inside another. The RCC samples the level from an atomic
 //! its `dbp` sink stores into, so the `BDCR` write path never calls into this
-//! device at all, and the ranked lock order in `core::sync` is never tested.
+//! device at all, and the ranked lock order in `rsemu_core::sync` is never tested.
 //!
 //! A board that instantiates no `st.pwr` leaves `rcc.dbp` unwired, and an RCC
 //! with an unwired `dbp` treats the backup domain as **unprotected** — nothing
@@ -356,20 +356,20 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{
     Device, DeviceClass, MachineReset, PropertySpec, RealizeCtx, ResetKind, SinkPin,
 };
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.pwr";
@@ -2177,7 +2177,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If a step for this class is already registered.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 3, |r, out| {
         out.extend_from_slice(r.take(r.remaining())?);
         out.write_bool(false)
@@ -2189,7 +2189,7 @@ pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()>
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -2198,7 +2198,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Pwr::new(props)?)))
 }
 

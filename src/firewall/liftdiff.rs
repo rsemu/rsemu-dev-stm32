@@ -23,17 +23,17 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::Device;
-use crate::core::space::{AddressSpace, Mapping, MemAttrs, Perms};
-use crate::core::state::{ChunkWriter, MachineShape, StateWriter};
-use crate::core::sync::{AtomicU32, Ordering};
-use crate::core::value::Width;
-use crate::core::wire::{Level, Wire, WireId, WireIdAllocator, WireSink, WireSource};
-use crate::cpu::arm::v7m::liftdiff::{
+use rsemu_core::device::Device;
+use rsemu_core::space::{AddressSpace, Mapping, MemAttrs, Perms};
+use rsemu_core::state::{ChunkWriter, MachineShape, StateWriter};
+use rsemu_core::sync::{AtomicU32, Ordering};
+use rsemu_core::value::Width;
+use rsemu_core::wire::{Level, Wire, WireId, WireIdAllocator, WireSink, WireSource};
+use rsemu_cpu_arm::v7m::liftdiff::{
     CODE_BASE, Case, DATA_BASE, DATA_SIZE, Fence, Fenced, PTR_A, PTR_B, Verdict, agreed, bl,
     every_budget, random_program, rig, scaffold,
 };
-use crate::cpu::arm::v7m::{Config, Engine};
+use rsemu_cpu_arm::v7m::{Config, Engine};
 
 use super::{CLASS, Firewall};
 

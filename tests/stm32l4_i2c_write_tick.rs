@@ -21,8 +21,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -114,7 +115,7 @@ fn boot(quantum_ns: u64, dma: bool, half: u64) -> Machine {
     options.realize.media.insert("firmware", firmware());
     options.realize.scheduler.quantum = GlobalTime::from_nanos(quantum_ns);
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     // RCC_CR: MSIRANGE = 11 and MSIRGSEL (RM0351 §6.4.1).
     wr(&m, RCC, rd(&m, RCC) & !0xf0 | 0xb0 | 1 << 3);
@@ -172,7 +173,7 @@ fn record(m: &Machine) -> (u64, Vec<u64>) {
 /// received, the TXIS flag is not set and a STOP condition is automatically
 /// sent. The NACKF flag of the I2C_ISR register is set" (RM0351 §39.4.9). The
 /// controller charges a START four half periods, a byte eighteen (nine bit
-/// slots) and a STOP two (`bus::i2c`, `START_HALF_PERIODS` and its
+/// slots) and a STOP two (`rsemu_bus::i2c`, `START_HALF_PERIODS` and its
 /// neighbours, after UM10204 §3.1.4–§3.1.6), so with SCLL = SCLH the bus
 /// costs 24 half periods: 480 ticks at a half period of 20, 960 at 40. The
 /// firmware sees six of its own core clocks on top of that at both rates,

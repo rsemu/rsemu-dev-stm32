@@ -15,7 +15,7 @@
 //!   than here.
 //!
 //! **RM0351 is not one of the sources, and cannot be.** The STM32L4x5/L4x6 of
-//! RM0351 — the part [`crate::dev::stm32::dma`]'s channel face is written from
+//! RM0351 — the part [`crate::dma`]'s channel face is written from
 //! — has **no DMAMUX at all**: it routes requests with `DMA_CSELR`, a four-bit
 //! selector per channel inside the DMA controller itself. The DMAMUX arrives
 //! with the L4**+** (RM0432) and is standard from the G0/G4/WB/H7/L5/U5 on. A
@@ -30,7 +30,7 @@
 //!
 //! On an F4 the request matrix is fixed in silicon: RM0090 Table 43 says SDIO
 //! is on DMA2 stream 3 channel 4 and nothing can move it, which is why
-//! [`crate::dev::stm32::dma`]'s stream face gates a request on `CHSEL` and why
+//! [`crate::dma`]'s stream face gates a request on `CHSEL` and why
 //! a board file spells the matrix out in `wire` statements. The DMAMUX replaces
 //! that table with a register: **any** of the part's request lines can be
 //! steered to **any** DMA channel by writing its number into `DMAMUX_CxCR`.
@@ -100,7 +100,7 @@
 //!
 //! # Levels, edges, and what one request is
 //!
-//! [`crate::dev::stm32::dma`] accepts a request either way round: a level held
+//! [`crate::dma`] accepts a request either way round: a level held
 //! high means "serve me continuously", and a pulse means "serve me once". The
 //! DMAMUX preserves whichever its input used, because it is a router:
 //!
@@ -177,7 +177,7 @@
 //!
 //! # The re-entrancy contract
 //!
-//! The same shape as [`crate::dev::stm32::dma`], for the same reason: driving
+//! The same shape as [`crate::dma`], for the same reason: driving
 //! a request output reaches into a DMA controller, which may reach back.
 //!
 //! * All the registers are one [`Mutex`] at [`LockRank::DEVICE`]. It is taken
@@ -227,19 +227,19 @@ use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema, port_index};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
 #[cfg(feature = "dev-stm32-dma")]
-use crate::core::sync::{AtomicBool, Ordering};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema, port_index};
+use rsemu_core::sync::{AtomicBool, Ordering};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "st.dmamux";
@@ -474,7 +474,7 @@ struct Shared {
     /// on its wire the first time an input served on demand needs it
     /// ([`InputPin::serve_on_demand`]). Wiring, fixed once realized.
     #[cfg(feature = "dev-stm32-dma")]
-    prompts: Mutex<Vec<Option<Vec<crate::dev::stm32::dma::Prompt>>>>,
+    prompts: Mutex<Vec<Option<Vec<crate::dma::Prompt>>>>,
     /// Per request line: its `req` pin has a driver. Wiring, set when the
     /// machine takes the pin, in no snapshot.
     #[cfg(feature = "dev-stm32-dma")]
@@ -1039,7 +1039,7 @@ impl InputPin {
         )),
         allow(dead_code)
     )]
-    pub(crate) fn serve_on_demand(&self, src: WireId) -> Option<crate::dev::stm32::dma::OnDemand> {
+    pub(crate) fn serve_on_demand(&self, src: WireId) -> Option<crate::dma::OnDemand> {
         if self.bank != Bank::Request || !self.inputs.contains(src) {
             return None;
         }
@@ -1056,13 +1056,11 @@ impl InputPin {
         };
         self.shared.line_on_demand[line].store(all, Ordering::Relaxed);
         let shared = Arc::downgrade(&self.shared);
-        Some(crate::dev::stm32::dma::OnDemand::routed(Arc::new(
-            move || {
-                if let Some(shared) = shared.upgrade() {
-                    shared.serve_line(line);
-                }
-            },
-        )))
+        Some(crate::dma::OnDemand::routed(Arc::new(move || {
+            if let Some(shared) = shared.upgrade() {
+                shared.serve_line(line);
+            }
+        })))
     }
 }
 
@@ -1113,7 +1111,7 @@ impl Shared {
     /// Whether every rise channel `c`'s output can make now is announced by
     /// the peripheral that makes it, so that the controller unit behind the
     /// channel is served on demand and needs no turn
-    /// ([`crate::dev::stm32::dma::RequestPin::route_on_demand`]).
+    /// ([`crate::dma::RequestPin::route_on_demand`]).
     ///
     /// * `DMAREQ_ID = 0`: nothing selected, the output never rises.
     /// * A request generator's line (1 to 4): its pulses come from a trigger
@@ -1148,7 +1146,7 @@ impl Shared {
     /// controller pin its output drives ([`Shared::channel_on_demand`]).
     /// From the realize sweep, once the whole graph is built.
     fn claim_channel(self: &Arc<Self>, c: usize) {
-        use crate::dev::stm32::dma::RequestPin;
+        use crate::dma::RequestPin;
         let source = self.ch[c].lock().clone();
         let Some(source) = source else {
             return;
@@ -1180,8 +1178,8 @@ impl Shared {
     }
 
     /// The controller units channel `c`'s output reaches.
-    fn find_prompts(&self, c: usize) -> Vec<crate::dev::stm32::dma::Prompt> {
-        use crate::dev::stm32::dma::RequestPin;
+    fn find_prompts(&self, c: usize) -> Vec<crate::dma::Prompt> {
+        use crate::dma::RequestPin;
         let source = self.ch[c].lock().clone();
         let mut out = Vec::new();
         if let Some(source) = source {
@@ -1551,7 +1549,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1560,7 +1558,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Dmamux::new(props)?)))
 }
 
@@ -1568,7 +1566,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 ///
 /// The banks are declared at the widest part's size, because `channels`
 /// narrows what the *device* accepts and the validator cannot see a property's
-/// value — the same argument [`crate::dev::stm32::exti`] makes about its lines.
+/// value — the same argument [`crate::exti`] makes about its lines.
 /// The `req` bank likewise declares all 128 spellings and the device refuses
 /// the first five, which is where the knowledge that they belong to the
 /// generators lives.

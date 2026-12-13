@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn flash() -> FlashH7 {
     FlashH7::with_config(2 * 1024 * 1024, true, [8, 64, 512]).unwrap()
@@ -303,7 +303,7 @@ fn a_dual_core_snapshot_round_trips_its_boot4() {
 
 #[test]
 fn boot_cm4_needs_two_cores() {
-    use crate::core::props::Value;
+    use rsemu_core::props::Value;
     let base = || Props::new().with("size", Value::from(2u64 * 1024 * 1024));
     assert!(FlashH7::new(&base().with("boot-cm4", Value::from(false))).is_err());
     assert!(FlashH7::new(&base().with("cores", Value::from(3u64))).is_err());
@@ -351,8 +351,8 @@ fn mig_load(into: &dyn Device, version: u32, body: &[u8]) {
     }
     let bytes = w.to_vec().unwrap();
     let table = {
-        let mut m = crate::core::state::Migrations::new();
-        crate::dev::stm32::flash_h7::migrations(&mut m).expect("the component's migrations");
+        let mut m = rsemu_core::state::Migrations::new();
+        crate::flash_h7::migrations(&mut m).expect("the component's migrations");
         m
     };
     let reader = StateReader::new(&bytes).unwrap();

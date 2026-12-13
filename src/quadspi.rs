@@ -18,7 +18,7 @@
 //! The modes are two bits here (no octal), and there is a real **32-byte
 //! FIFO** whose fill level, threshold and refill rule a driver can see. So
 //! this is a class of its own, `stm32.quadspi`, and it shares the fabric —
-//! [`crate::bus::spi`], [`Lines`] and the chip-select protocol — with
+//! [`rsemu_bus::spi`], [`Lines`] and the chip-select protocol — with
 //! `stm32.octospi` rather than that model's state machine, which is welded to
 //! OCTOSPI's `CSBOUND`/`MAXTRAN`/`TCR` registers this block does not have.
 //!
@@ -129,7 +129,7 @@
 //! The `mem` region, mapped by a board at `QSPI_BASE` (`0x9000_0000` on an
 //! H7, 256 MiB). A read inside it with `CR.EN` set and `FMODE = 11` is a frame
 //! built from `CCR`/`ABR` with the bus address as the address phase, clocked
-//! down [`crate::bus::spi`] to the part on `cs` — so a core executing out of
+//! down [`rsemu_bus::spi`] to the part on `cs` — so a core executing out of
 //! the window executes the bytes really in the flash. Byte, half-word, word
 //! and wider accesses are all one frame. With `SIOO` set the instruction goes
 //! out only on the first frame after a `CCR` write (§23.3.13), which is what
@@ -159,18 +159,18 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{ChipSelect, Lines, Link, MAX_CHIP_SELECTS, SpiBus, buses};
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::spi::{ChipSelect, Lines, Link, MAX_CHIP_SELECTS, SpiBus, buses};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "stm32.quadspi";
@@ -1569,7 +1569,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1578,7 +1578,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Quadspi::new(props)?)))
 }
 

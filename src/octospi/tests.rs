@@ -6,11 +6,11 @@
 //! other end and a CPU fetching out of the window, is `tests/spi_flash.rs`.
 
 use super::*;
-use crate::bus::spi::{Format, SpiSlave};
-use crate::core::props::Value;
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
 use alloc::vec::Vec;
+use rsemu_bus::spi::{Format, SpiSlave};
+use rsemu_core::props::Value;
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 // ---------------------------------------------------------------------------
 // harness

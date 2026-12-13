@@ -25,10 +25,11 @@
 
 mod common;
 
-use crate::common::host::chardev::CharDevice;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::uart::{Side, links};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::CharDevice;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -147,7 +148,7 @@ fn boot() -> (Machine, std::sync::Arc<rsemu_bus::uart::LinkEnd>) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware());
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, &source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"));
     let link = links::open(&options.realize.hosts, "peer").expect("USART2 opened it");
     (m, link.end(Side::B))

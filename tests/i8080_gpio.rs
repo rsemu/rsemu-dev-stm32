@@ -16,11 +16,12 @@
 
 mod common;
 
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::host::display::{PixelFormat, Scanout, Surface};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
+use rsemu_core::host::display::{PixelFormat, Scanout, Surface};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 const BOARD: &str = include_str!("../machines/tests/st7789-gpio.machine");
 
@@ -49,10 +50,10 @@ const SQUARE: u16 = 16;
 
 fn board() -> (Machine, PanelScanout) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build("st7789-gpio", BOARD, &registry, &options)
-        .expect("it realizes");
+    let machine =
+        rsemu_core::machine::build("st7789-gpio", BOARD, &registry, &options).expect("it realizes");
     let picture = capture::take(&options.realize.hosts).expect("the board has a panel");
     (machine, picture)
 }

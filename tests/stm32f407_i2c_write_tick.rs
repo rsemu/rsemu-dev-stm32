@@ -24,8 +24,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -132,7 +133,7 @@ fn boot(quantum_ns: u64, dma: bool, ccr: u64) -> Machine {
     options.realize.media.insert("firmware", firmware());
     options.realize.scheduler.quantum = GlobalTime::from_nanos(quantum_ns);
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     if dma {
         // DMA1 stream 0, channel 0, peripheral-to-memory, circular.
@@ -186,7 +187,7 @@ fn record(m: &Machine) -> Vec<(u64, u64)> {
 /// CCR × TPCLK1" (RM0090 §25.6.8, `I2C_CCR`; the manual is not among the
 /// local extracts, and this is the formula `src/dev/stm32/i2c.rs` and
 /// `tests/stm32f407_i2c.rs` quote). The controller charges a START four half
-/// periods and a byte with its acknowledge eighteen (`bus::i2c`,
+/// periods and a byte with its acknowledge eighteen (`rsemu_bus::i2c`,
 /// `START_HALF_PERIODS` and `BYTE_HALF_PERIODS`, after UM10204 §3.1.4–§3.1.6),
 /// so `SB` follows the store to `CR1` by `4 × CCR` `PCLK1` ticks and `AF`
 /// the store to `DR` by `18 × CCR`. What the firmware measures adds its own

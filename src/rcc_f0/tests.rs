@@ -78,7 +78,7 @@ fn a_debug_read_changes_nothing() {
 
 #[test]
 fn a_snapshot_round_trips_to_identical_state() {
-    use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+    use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
     let saved = rcc();
     poke(&saved, 0x34, 1 << 16);
     poke(&saved, 0x04, 3 | (4 << 8));

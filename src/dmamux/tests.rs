@@ -4,10 +4,10 @@ use super::*;
 
 use alloc::vec;
 
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::Mutex as SyncMutex;
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::Mutex as SyncMutex;
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 /// A channel control register's offset (RM0432 §14.5.2).
 const fn ccr(c: u64) -> u64 {
@@ -938,7 +938,7 @@ fn a_snapshot_cannot_smuggle_a_request_onto_the_idle_line() {
 
 #[test]
 fn the_class_registers_and_binds_under_its_name() {
-    let mut registry = crate::core::Registry::new();
+    let mut registry = rsemu_core::Registry::new();
     register(&mut registry).expect("a free name");
     assert!(registry.get(CLASS_NAME).is_some());
     assert_eq!(schema().class, CLASS_NAME);

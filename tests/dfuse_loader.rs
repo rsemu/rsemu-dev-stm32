@@ -22,8 +22,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_storage::dfuse::{self, Image};
@@ -131,7 +132,7 @@ fn board(image: Vec<u8>) -> Result<Machine, String> {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", image);
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build("dfuse-loader", BOARD, &registry, &options)
+    rsemu_core::machine::build("dfuse-loader", BOARD, &registry, &options)
         .map_err(|e| e.to_string())
 }
 

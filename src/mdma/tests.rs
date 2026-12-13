@@ -4,11 +4,11 @@ use super::*;
 
 use alloc::vec::Vec;
 
-use crate::core::registry::Registry;
-use crate::core::space::{RamStore, Region as MemRegion};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
+use rsemu_core::registry::Registry;
+use rsemu_core::space::{RamStore, Region as MemRegion};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 const RAM: u32 = 0x2400_0000;
 const RAM_LEN: u64 = 0x1_0000;

@@ -40,9 +40,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::Machine;
 use rsemu_core::record::Recorder;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -189,7 +190,7 @@ fn boot(hosts: &Arc<HostObjects>) -> Machine {
     options.realize.media.insert("firmware", firmware());
     options.realize.hosts = Arc::clone(hosts);
     let registry = catalog::registry().expect("a registry");
-    match crate::common::machine::build(entry.name, entry.source, &registry, &options) {
+    match rsemu_core::machine::build(entry.name, entry.source, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     }

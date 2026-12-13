@@ -12,8 +12,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -101,8 +102,8 @@ fn the_tearing_effect_pin_pulses_at_the_datasheet_frame_rate() {
     );
     let options = catalog::build_options().expect("the catalog agrees with itself");
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build(entry.name, &source, &registry, &options)
-        .expect("it realizes");
+    let mut m =
+        rsemu_core::machine::build(entry.name, &source, &registry, &options).expect("it realizes");
 
     open(&mut m);
     command(&mut m, 0x11); // SLPOUT

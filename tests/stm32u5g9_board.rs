@@ -31,12 +31,13 @@
 
 mod common;
 
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_display::lcd::panel::read_frame;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 const BOARD: &str = "stm32u5g9-tz";
 
@@ -260,9 +261,9 @@ fn display_firmware() -> Vec<u8> {
 fn build(name: &str, text: &str, firmware: Vec<u8>) -> (Machine, Option<PanelScanout>) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware);
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(name, text, &registry, &options)
+    let machine = rsemu_core::machine::build(name, text, &registry, &options)
         .unwrap_or_else(|e| panic!("{name} does not realize: {e}"));
     let panel = capture::take(&options.realize.hosts);
     (machine, panel)

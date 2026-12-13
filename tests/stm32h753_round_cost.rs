@@ -63,12 +63,13 @@ mod common;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
-use crate::common::machine::realize::Instance;
-use crate::common::machine::{BuildOptions, Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::spi::{Format, Link, SlavePins, SpiSlave, pin as spi_pin};
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::{Device, DeviceClass, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::{BuildOptions, Machine};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::space::RamStore;
 use rsemu_core::state::{ChunkWriter, Sink};
@@ -271,7 +272,7 @@ fn boot_image(
         registry.add(&READY_CLASS).expect("the part is a new class");
     }
     more(&mut options);
-    let machine = crate::common::machine::build(BOARD, text, &registry, &options)
+    let machine = rsemu_core::machine::build(BOARD, text, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let cpu = cores.all().pop().expect("one core");
     Board {
@@ -378,7 +379,7 @@ struct MachineState {
 }
 
 /// Where the round-robin cursor sits in the `/sched` chunk
-/// (`machine::save_sched`: the instant, 16 bytes, the event sequence
+/// (`rsemu_core::machine::machine::save_sched`: the instant, 16 bytes, the event sequence
 /// counter, 8, then the cursor, 8). It moves on once a round, so it counts
 /// them, and fewer rounds is the whole of what frame-level delivery changes.
 const CURSOR_AT: std::ops::Range<usize> = 24..32;

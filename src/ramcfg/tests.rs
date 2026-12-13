@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn peek(d: &Ramcfg, offset: u64) -> u32 {
     let mut word = [0u8; 4];

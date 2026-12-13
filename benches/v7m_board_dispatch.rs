@@ -79,7 +79,7 @@
 //! the ones without it, and the difference between the two runs is what
 //! the MPU's checks cost.
 //!
-//! Idle skipping (`core::idle`) is off throughout: it is a different
+//! Idle skipping (`rsemu_core::idle`) is off throughout: it is a different
 //! mechanism, and a benchmark that let it fire would be timing how long it
 //! takes to not run the guest.
 //!
@@ -611,8 +611,9 @@ mod board {
     use std::collections::BTreeMap;
     use std::time::Instant;
 
-    use crate::common::machine::{Machine, catalog};
+    use crate::common::catalog;
     use rsemu_core::clock::GlobalTime;
+    use rsemu_core::machine::Machine;
     use rsemu_core::space::MemAttrs;
     use rsemu_core::value::Width;
 
@@ -718,7 +719,7 @@ mod board {
 
     /// The board running `main`, with SYSCLK moved from the reset 4 MHz MSI
     /// to the PLL at 64 MHz the way `SystemClock_Config` does: MSI ÷ 1 × 32
-    /// ÷ 2 (`stm32wb55xx.h`'s `RCC_PLLCFGR_*` fields, as `dev::stm32::rcc`
+    /// ÷ 2 (`stm32wb55xx.h`'s `RCC_PLLCFGR_*` fields, as `rsemu_dev_stm32::rcc`
     /// reads them), played from the host over the board's own bus.
     ///
     /// With `in_ram` the same code is linked at [`RAM_CODE`] and copied
@@ -731,7 +732,7 @@ mod board {
         let image = image(main, base);
         options.realize.media.insert("firmware", image.clone());
         let registry = catalog::registry().expect("a registry");
-        let mut m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+        let mut m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
             .unwrap_or_else(|e| panic!("stm32wb55 does not realize: {e}"));
         if in_ram {
             for (i, word) in image.as_chunks::<4>().0.iter().enumerate() {

@@ -18,9 +18,9 @@ mod common;
 
 use std::path::PathBuf;
 
-use crate::common::host::display::{Scanout, Surface};
-use crate::common::machine::catalog;
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::{Scanout, Surface};
 
 const NANOS: &str = r#"
 include "stm32f042-chip.machine"
@@ -63,7 +63,7 @@ fn the_vendor_images_boot_to_the_first_screen() {
         return;
     };
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
-    crate::common::host::display::panel::capture::install(&mut options).expect("panel capture");
+    crate::common::install_panel_capture(&mut options).expect("panel capture");
     options.realize.media.insert("mcu-flash", mcu);
     options.realize.media.insert("st31-flash", flash);
     options
@@ -75,12 +75,12 @@ fn the_vendor_images_boot_to_the_first_screen() {
         .media
         .insert("st31-sys", read("0x00800000.bin").unwrap_or_default());
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build("nanos.machine", NANOS, &registry, &options)
+    let mut m = rsemu_core::machine::build("nanos.machine", NANOS, &registry, &options)
         .unwrap_or_else(|e| panic!("the Nano S does not realize: {e}"));
     m.run_for(GlobalTime::from_nanos(2_000_000_000))
         .expect("runs 2 s");
 
-    let scanout = crate::common::host::display::panel::capture::take(&options.realize.hosts)
+    let scanout = rsemu_dev_display::lcd::panel_display::capture::take(&options.realize.hosts)
         .expect("a panel");
     let mut surface = Surface::for_scanout(&scanout);
     scanout.capture(&mut surface);

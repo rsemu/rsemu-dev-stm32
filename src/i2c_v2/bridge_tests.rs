@@ -8,11 +8,11 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::i2c::wires::{MasterEvent, MasterOp, MasterWires, pin};
-use crate::bus::i2c::{Ack, I2cBus};
-use crate::core::device::Device;
-use crate::core::wire::{Wire, WireId, WireSource};
-use crate::dev::i2c_bridge::I2cBridge;
+use rsemu_bus::i2c::wires::{MasterEvent, MasterOp, MasterWires, pin};
+use rsemu_bus::i2c::{Ack, I2cBus};
+use rsemu_core::device::Device;
+use rsemu_core::wire::{Wire, WireId, WireSource};
+use rsemu_dev_periph::i2c_bridge::I2cBridge;
 
 use MasterOp::{Read, Start, Stop, Write};
 
@@ -62,9 +62,9 @@ fn rig_on(bus: Arc<I2cBus>) -> Rig {
 /// transmitter).
 #[test]
 fn a_bit_banged_host_reads_an_st_i2c_v2_slave_through_the_bridge() {
-    use crate::bus::i2c::Link;
-    use crate::core::space::{MemAttrs, MemOps, RegionKind, RegionRef};
-    use crate::dev::stm32::i2c_v2::Stm32I2cV2;
+    use crate::i2c_v2::Stm32I2cV2;
+    use rsemu_bus::i2c::Link;
+    use rsemu_core::space::{MemAttrs, MemOps, RegionKind, RegionRef};
 
     const CR1: u64 = 0x00;
     const OAR1: u64 = 0x08;

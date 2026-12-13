@@ -3,8 +3,8 @@
 
 use super::*;
 
-use crate::core::space::{RamStore, RegionKind};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::space::{RamStore, RegionKind};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 /// Where the test maps things: the virtual buffers where a U5G9 has them,
 /// and 1 MiB of RAM at `0x2000_0000`.

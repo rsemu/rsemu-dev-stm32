@@ -6,7 +6,7 @@
 //! 16 × 8 RGB565 frame buffer at 0xD0000000 and a green square inside it,
 //! points LTDC layer 1 at that buffer and enables the controller, then waits
 //! for the line interrupt. The test reads the picture back through
-//! `host::display::panel` — the route a window or a VNC server takes.
+//! `rsemu_dev_display::lcd::panel_display` — the route a window or a VNC server takes.
 //!
 //! Everything checked here is a fact of the board file rather than of the
 //! devices: the addresses (`DMA2D_BASE` 0x52001000, `LTDC_BASE` 0x50001000,
@@ -22,13 +22,14 @@
 
 mod common;
 
-use crate::common::host::display::Scanout as _;
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::Scanout as _;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_display::lcd::panel::read_frame;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 const BOARD: &str = "stm32h743";
 
@@ -212,9 +213,9 @@ fn boot(image: &[u8], sdram2: &str) -> (Machine, Option<PanelScanout>) {
         .with_param("lcd-width", W.to_string())
         .with_param("lcd-height", H.to_string());
     options.realize.media.insert("firmware", image.to_vec());
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let panel = capture::take(&options.realize.hosts);
     (machine, panel)

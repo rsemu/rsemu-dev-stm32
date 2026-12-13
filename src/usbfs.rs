@@ -7,7 +7,7 @@
 //! buffer is. It is a **peripheral, never a host** — there is no `HPRT`, no
 //! channel list, nothing that drives a bus — so it plugs into [`UsbBus`] as a
 //! [`UsbDevice`] and a modelled host enumerates it, exactly the way the
-//! [`dwc2`](super::super::usb::dwc2) gadget does. That is the whole reason it
+//! [`dwc2`](https://docs.rs/rsemu-dev-usb/latest/rsemu_dev_usb/dwc2/) gadget does. That is the whole reason it
 //! belongs here rather than being faked: the firmware under test is a USB
 //! device stack, and the thing it talks to is the register file below.
 //!
@@ -152,23 +152,23 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::bus::usb::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::usb::{
     Completion, DataPid, DeviceAddress, LpmAttributes, LpmResponse, SetupPacket, Speed, Status,
     UsbBus, UsbDevice, buses,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::AtomicBool;
-use crate::core::sync::{AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::AtomicBool;
+use rsemu_core::sync::{AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.usbfs";
@@ -2417,7 +2417,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -2426,7 +2426,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| {
         Ok(Arc::new(UsbfsPeripheral::new(props)?))
     })

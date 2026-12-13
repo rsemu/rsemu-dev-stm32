@@ -1,7 +1,7 @@
 # STM32 clock and power: `st.rcc`, `st.pwr` and `st.icache`
 
-Consumed by: `src/dev/stm32/rcc.rs`, `src/dev/stm32/pwr.rs`,
-`src/dev/stm32/icache.rs`. Every other STM32
+Consumed by: `src/rcc.rs`, `src/pwr.rs`,
+`src/icache.rs`. Every other STM32
 peripheral consumes the *interfaces* below, so this page is a source register
 first and an interface contract second.
 
@@ -64,7 +64,7 @@ and then:
 
 | Call | Answers |
 | --- | --- |
-| `clocks.rate(ClockOutput::PCLK1)` | an exact `core::clock::Rational` in hertz; **zero** when that output is stopped |
+| `clocks.rate(ClockOutput::PCLK1)` | an exact `rsemu_core::clock::Rational` in hertz; **zero** when that output is stopped |
 | `clocks.generation()` | a counter that increases whenever any rate changes |
 
 `ClockOutput` has `SYSCLK`, `HCLK`, `PCLK1`, `PCLK2`, `TIMCLK1`, `TIMCLK2`,
@@ -109,7 +109,7 @@ The L4's second APB1 word is `apb1enb` rather than `apb1en2` because a bank pin
 is a prefix followed by decimal digits: `apb1en21` would otherwise be two pins
 with one spelling.
 
-**What a peripheral implements**, through `src/dev/stm32/gate.rs` — one
+**What a peripheral implements**, through `src/gate.rs` — one
 `ClockGate` beside its register state and two input pins, both levels:
 
 | Pin | High means | What the peripheral does |
@@ -288,7 +288,7 @@ the ICACHE has no enable bit, so leave it undrawn).
 ### `st.rcc`
 
 Map: RM0434 §6.4 and Table 38, decoding `0x188` bytes (through
-`C2APB3SMENR`) at `0x5800_0000`. The module documentation of `src/dev/stm32/rcc.rs` has the
+`C2APB3SMENR`) at `0x5800_0000`. The module documentation of `src/rcc.rs` has the
 full account; in short:
 
 - **Boot**: MSI range 6, 4 MHz, `CR` = `0x63` (§6.4.1's `0x61` with

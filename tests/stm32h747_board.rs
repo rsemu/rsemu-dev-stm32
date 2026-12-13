@@ -32,15 +32,16 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::display::Scanout as _;
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::Scanout as _;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::ArmV7m;
 use rsemu_dev_display::lcd::panel::read_frame;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 /// `RCC_AHB3ENR`: `DMA2DEN` 4, `FMCEN` 12.
 const RCC_AHB3ENR: u32 = 0x5802_44d4;
@@ -319,9 +320,9 @@ fn boot(board: &str, image: &[u8], params: &[(&str, &str)]) -> (Machine, Option<
         options = options.with_param(*name, (*value).to_string());
     }
     options.realize.media.insert("firmware", image.to_vec());
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     let panel = capture::take(&options.realize.hosts);
     (machine, panel)
@@ -606,7 +607,7 @@ fn the_onekey_pro_bootloader_reaches_its_usb_interface() {
         kept.push(&cpu);
         Ok(cpu)
     });
-    let mut options = crate::common::machine::BuildOptions::new()
+    let mut options = rsemu_core::machine::BuildOptions::new()
         .with_classes(catalog::classes())
         .with_bindings(bindings)
         .with_param("sdram2", "32M".to_string());
@@ -619,7 +620,7 @@ fn the_onekey_pro_bootloader_reaches_its_usb_interface() {
         .insert("emmc", mbr_fat16_image(EMMC_BYTES));
     let registry = catalog::registry().expect("a registry");
     let entry = catalog::machine("stm32h747").expect("the board");
-    let mut m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let mut m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("stm32h747 does not realize: {e}"));
     let cpu = captured.all().remove(0);
 

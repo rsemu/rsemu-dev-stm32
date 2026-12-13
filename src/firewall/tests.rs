@@ -8,14 +8,14 @@
 //! how the firewall knows whose rules to apply.
 
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::{
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::{
     AccessCache, AccessPurpose, Mapping, MonitorSlot, Perms, RamStore, ReadCache, RequesterId,
 };
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicU32, Ordering};
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicU32, Ordering};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 /// Where the rig puts its flash.
 const FLASH: u64 = 0x0800_0000;
@@ -757,7 +757,7 @@ fn a_zero_length_segment_is_disabled() {
 fn fwdis_from_a_real_syscfg_is_what_switches_the_firewall_on() {
     // The seam the issue is about: `SYSCFG_CFGR1.FWDIS` had no reader, so
     // clearing it enabled no protection. Two real devices and a real wire.
-    use crate::dev::stm32::syscfg::{self, Syscfg};
+    use crate::syscfg::{self, Syscfg};
 
     let rig = Rig::new();
     rig.poke(FW_CSSA, CSSA);
@@ -833,11 +833,11 @@ fn a_debug_access_neither_resets_nor_moves_the_state_machine() {
     );
 }
 
-/// What the filter tells `core::idle`, in each state: steady where the access
+/// What the filter tells `rsemu_core::idle`, in each state: steady where the access
 /// would pass and change nothing, and the memory behind agrees.
 #[test]
 fn the_filter_calls_an_access_steady_only_where_it_passes_unchanged() {
-    use crate::core::idle::StoreKind;
+    use rsemu_core::idle::StoreKind;
     let rig = Rig::new();
     let steady = |addr| rig.cpu.steady_read(addr, Width::U32);
     let fetch = |addr| rig.cpu.steady_fetch(addr, Width::U16);
@@ -1244,7 +1244,7 @@ fn the_fast_path_decides_exactly_what_the_lock_does() {
         if kind.is_some_and(|k| fast.fw.shared.fast.allows(at, len, k)) {
             answered += 1;
         }
-        // What `core::idle` is told: the fast path only ever answers first,
+        // What `rsemu_core::idle` is told: the fast path only ever answers first,
         // so the answers are the lock's.
         for (master, fetch) in [
             (Master::Cpu, true),
@@ -1262,7 +1262,7 @@ fn the_fast_path_decides_exactly_what_the_lock_does() {
         assert_eq!(a, b, "step {n}: op {op} at {at:#x}/{len}, from {state:?}");
         assert_eq!(fast.resets(), slow.resets(), "step {n}: reset pulses");
         // One state lock at a time: the two rigs' locks share a rank, and
-        // `core::sync` refuses to nest them.
+        // `rsemu_core::sync` refuses to nest them.
         let after_fast = *fast.fw.shared.state.lock();
         let after_slow = *slow.fw.shared.state.lock();
         assert_eq!(
@@ -1320,8 +1320,8 @@ fn the_fast_path_answers_what_each_state_lets_it() {
 
 #[test]
 fn the_filter_answers_for_steady_reads_and_plain_writes_it_lets_through() {
-    use crate::core::idle::StoreKind;
-    // Issue #87: behind `fw.bus`, `core::idle` asks the filter whether a load
+    use rsemu_core::idle::StoreKind;
+    // Issue #87: behind `fw.bus`, `rsemu_core::idle` asks the filter whether a load
     // is steady and a store plain, and the filter used to answer no to both
     // — so no poll loop was ever confirmed. It answers what is behind it,
     // wherever it would let the access through without moving.
@@ -1367,11 +1367,11 @@ struct Caches {
     dma: AccessCache,
     /// The software TLB a translated core's generated code serves plain
     /// memory from, which resolves a page through the filter where the
-    /// whole page is clear (`jit::Tlb`), and is emptied when the core's
+    /// whole page is clear (`rsemu_jit::Tlb`), and is emptied when the core's
     /// space's generation moves — as the v7-M engine's is, at every block
     /// boundary and after every access.
     #[cfg(feature = "jit")]
-    tlb: Option<crate::jit::Tlb>,
+    tlb: Option<rsemu_jit::Tlb>,
 }
 
 /// The access a TLB makes for `kind`: a hit served from the memory behind
@@ -1381,12 +1381,12 @@ struct Caches {
 fn through_tlb(
     rig: &Rig,
     caches: &mut Caches,
-    kind: crate::ir::AccessKind,
+    kind: rsemu_ir::AccessKind,
     at: u64,
     width: Width,
     value: u32,
 ) -> MemResult<u64> {
-    use crate::jit::{Context, Epoch, Tlb};
+    use rsemu_jit::{Context, Epoch, Tlb};
     let world = Context {
         level: 0,
         translating: false,
@@ -1399,10 +1399,10 @@ fn through_tlb(
         translation: 0,
     });
     match kind {
-        crate::ir::AccessKind::Store => tlb
+        rsemu_ir::AccessKind::Store => tlb
             .write(at, at, width, u64::from(value), world, MemAttrs::DEFAULT)
             .map(|()| 0),
-        crate::ir::AccessKind::Fetch => tlb.read(
+        rsemu_ir::AccessKind::Fetch => tlb.read(
             kind,
             at,
             at,
@@ -1410,7 +1410,7 @@ fn through_tlb(
             world,
             MemAttrs::DEFAULT.with_purpose(AccessPurpose::FETCH),
         ),
-        crate::ir::AccessKind::Load => tlb.read(kind, at, at, width, world, MemAttrs::DEFAULT),
+        rsemu_ir::AccessKind::Load => tlb.read(kind, at, at, width, world, MemAttrs::DEFAULT),
     }
 }
 
@@ -1438,7 +1438,7 @@ fn step_cached(
     // A third of the loads, stores and fetches go through the software TLB.
     #[cfg(feature = "jit")]
     if value.is_multiple_of(3) {
-        use crate::ir::AccessKind;
+        use rsemu_ir::AccessKind;
         let kind = match op {
             0..=39 => Some(AccessKind::Fetch),
             40..=59 => Some(AccessKind::Load),

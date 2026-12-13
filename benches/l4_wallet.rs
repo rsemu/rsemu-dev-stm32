@@ -271,8 +271,9 @@ mod common;
 
 use std::time::Instant;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -439,7 +440,7 @@ fn boot(mode: u32, engine: &str, idle: bool) -> Machine {
         .push((String::from("engine"), String::from(engine)));
     options.realize.media.insert("firmware", image(mode));
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build("stm32l496", &source(idle), &registry, &options)
+    rsemu_core::machine::build("stm32l496", &source(idle), &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"))
 }
 

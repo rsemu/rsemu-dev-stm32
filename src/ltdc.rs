@@ -116,7 +116,7 @@
 //! (properties, default 480 × 272), and [`Panel::read_row`] composes a row of
 //! it **when it is asked**, from whatever the active registers and guest
 //! memory hold then — the same "tearing is the honest answer" rule
-//! [`lcd::scanout`](crate::dev::lcd) states, and for the same reason. Each
+//! [`lcd::scanout`](rsemu_dev_display::lcd) states, and for the same reason. Each
 //! layer's line is one debug read of the bus, so a capture never moves
 //! anything in the machine. [`Panel::generation`] counts completed frames.
 //!
@@ -185,7 +185,7 @@
 //! On a part with a DSI Host (the F469/F479, RM0386) the controller's output
 //! goes to the host instead of to pins. With `bus-dsi` built the device
 //! publishes it as
-//! [`ExportId::PIXEL_SOURCE`](crate::core::device::ExportId::PIXEL_SOURCE):
+//! [`ExportId::PIXEL_SOURCE`](rsemu_core::device::ExportId::PIXEL_SOURCE):
 //! the active area as the timing registers stand, composed a line at a time
 //! by the same debug reads as above, whatever glass `width`/`height` give the
 //! controller's own panel. `st.dsi` names it (`ltdc = ltdc`) and streams it
@@ -199,21 +199,21 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::{BindCtx, Instance};
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{
     AccessConstraints, AddressSpace, MemAttrs, MemOps, MemResult, Region, RegionRef, RequesterId,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::{BindCtx, Instance};
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
+use rsemu_dev_display::lcd::panel::{Built, Panel, PanelClass};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "st.ltdc";
@@ -1423,7 +1423,7 @@ fn compose(shared: &Shared, width: u32, height: u32, y: u32, dst: &mut [[u8; 3]]
 
 /// The controller's output as a DSI host takes it: the active area, whatever
 /// glass the board gave the controller itself. Published as
-/// [`ExportId::PIXEL_SOURCE`](crate::core::device::ExportId::PIXEL_SOURCE).
+/// [`ExportId::PIXEL_SOURCE`](rsemu_core::device::ExportId::PIXEL_SOURCE).
 #[cfg(feature = "bus-dsi")]
 #[derive(Debug)]
 struct Output {
@@ -1431,7 +1431,7 @@ struct Output {
 }
 
 #[cfg(feature = "bus-dsi")]
-impl crate::bus::dsi::PixelSource for Output {
+impl rsemu_bus::dsi::PixelSource for Output {
     fn active_size(&self) -> (u32, u32) {
         self.shared
             .frame()
@@ -1642,13 +1642,13 @@ impl Device for Ltdc {
     }
 
     #[cfg(feature = "bus-dsi")]
-    fn export(&self, which: crate::core::device::ExportId) -> Option<crate::core::device::Export> {
+    fn export(&self, which: rsemu_core::device::ExportId) -> Option<rsemu_core::device::Export> {
         // The output a DSI host streams or sends as memory writes.
-        (which == crate::core::device::ExportId::PIXEL_SOURCE).then(|| {
-            let port = crate::bus::dsi::SourcePort(Arc::new(Output {
+        (which == rsemu_core::device::ExportId::PIXEL_SOURCE).then(|| {
+            let port = rsemu_bus::dsi::SourcePort(Arc::new(Output {
                 shared: Arc::clone(&self.shared),
             }));
-            crate::core::device::Export::Opaque(
+            rsemu_core::device::Export::Opaque(
                 Arc::new(port) as Arc<dyn ::core::any::Any + Send + Sync>
             )
         })
@@ -1744,7 +1744,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [panel capture](rsemu_dev_display::lcd::panel_display::capture).
 pub static LTDC_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -1756,18 +1756,19 @@ pub static LTDC_PANEL: PanelClass = PanelClass {
     },
 };
 
-/// The LTDC's [`DisplayHook`](crate::host::display::DisplayHook): its
+/// The LTDC's [`DisplayHook`](rsemu_core::host::display::DisplayHook): its
 /// panel, captured into the one panel table the display family's hook reads.
-pub const DISPLAY_HOOK: crate::host::display::DisplayHook = crate::host::display::DisplayHook::new(
-    "panel.stm32-ltdc",
-    crate::host::display::DisplayHook::PANEL,
-    install_panel,
-    crate::dev::lcd::panel_display::capture::take_hook,
-);
+pub const DISPLAY_HOOK: rsemu_core::host::display::DisplayHook =
+    rsemu_core::host::display::DisplayHook::new(
+        "panel.stm32-ltdc",
+        rsemu_core::host::display::DisplayHook::PANEL,
+        install_panel,
+        rsemu_dev_display::lcd::panel_display::capture::take_hook,
+    );
 
 /// [`DISPLAY_HOOK`]'s `install`.
-fn install_panel(options: &mut crate::machine::BuildOptions) -> Result<()> {
-    crate::dev::lcd::panel_display::capture::install_classes(options, &[LTDC_PANEL])
+fn install_panel(options: &mut rsemu_core::machine::BuildOptions) -> Result<()> {
+    rsemu_dev_display::lcd::panel_display::capture::install_classes(options, &[LTDC_PANEL])
 }
 
 /// Add [`CLASS`] to a registry.
@@ -1775,7 +1776,7 @@ fn install_panel(options: &mut crate::machine::BuildOptions) -> Result<()> {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1784,7 +1785,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Ltdc::new(props)?)))
 }
 

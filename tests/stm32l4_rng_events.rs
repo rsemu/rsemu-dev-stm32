@@ -36,9 +36,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::sched::Ended;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -235,7 +236,7 @@ fn boot(case: Case, eager: bool, skip: bool, engine: Engine) -> Board {
     } else {
         entry.source.to_owned()
     };
-    let machine = crate::common::machine::build(entry.name, &source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let cpu = cores.all().pop().expect("one core");
     Board { machine, cpu }

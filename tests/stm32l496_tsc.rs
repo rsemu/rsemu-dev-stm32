@@ -18,8 +18,9 @@
 
 mod common;
 
-use crate::common::machine::{BuildOptions, Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::{BuildOptions, Machine};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_stm32::tsc::{DEFAULT_BASELINE, DEFAULT_TOUCH_DELTA, channel, touch};
@@ -148,7 +149,7 @@ fn boot(keys: &str) -> (Machine, BuildOptions) {
         .push((String::from("tsc-keys"), String::from(keys)));
     options.realize.media.insert("firmware", image());
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     (m, options)
 }
@@ -238,7 +239,7 @@ fn the_block_is_gated_and_placed_on_the_l476_and_l4s5_too() {
             .media
             .insert("firmware", vec![0, 0, 0, 0x20, 9, 0, 0, 8, 0xfe, 0xe7]);
         let registry = catalog::registry().expect("a registry");
-        let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+        let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
             .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
         let mem = m.space("mem").expect("the memory space");
         let ioh = u64::from(TSC + 0x10);

@@ -1,11 +1,11 @@
 //! `st.dbgmcu`'s unit tests.
 
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 /// An F407's, with the reset-value identifier.
 fn dbgmcu() -> Dbgmcu {
@@ -34,7 +34,7 @@ struct Probe {
 }
 
 impl WireSink for Probe {
-    fn set_level(&self, _src: crate::core::wire::WireId, _line: u32, level: Level) {
+    fn set_level(&self, _src: rsemu_core::wire::WireId, _line: u32, level: Level) {
         self.level
             .store(u32::from(level.is_high()), Ordering::Relaxed);
         self.edges.fetch_add(1, Ordering::Relaxed);
@@ -62,7 +62,7 @@ fn watch(d: &Dbgmcu, port: &str) -> Arc<Probe> {
 
 /// A wire with one source, so a pin has something to drive.
 fn dummy_source() -> WireSource {
-    let id = crate::core::wire::WireId::new(9);
+    let id = rsemu_core::wire::WireId::new(9);
     WireSource::new(Wire::builder().source(id).build_shared(), id)
 }
 

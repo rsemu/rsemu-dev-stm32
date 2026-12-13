@@ -2,7 +2,7 @@
 
 Consumed by: `machines/stm32u575.machine`, `machines/stm32u585.machine`,
 `machines/stm32u585-tz.machine`, `machines/stm32u5g9-tz.machine`,
-`scripts/gen-stm32u5-machines.py`, `src/dev/stm32/`, `src/cpu/arm/v7m`.
+`scripts/gen-stm32u5-machines.py`, `src/`, `rsemu-cpu-arm/src/v7m`.
 
 Two real parts, one die. The **STM32U575ZIT6Q** is the microcontroller on ST's
 NUCLEO-U575ZI-Q; the **STM32U585AII6Q**, on the B-U585I-IOT02A Discovery kit, is
@@ -66,7 +66,7 @@ from the Secure flash alias (KarpelesLab/wltemu).
   `0x10000000`. An alias only matters to the core's attribution: behind it
   is one bus, and a store through `0x30000100` reads back through
   `0x20000100`.
-- **GTZC1 and GTZC2** (`st.gtzc`, `src/dev/stm32/gtzc.rs`) are at
+- **GTZC1 and GTZC2** (`st.gtzc`, `src/gtzc.rs`) are at
   `0x40032400` and `0x46023000`: the TZSC (`SECCFGRx`, `PRIVCFGRx`, `LCK`,
   the watermark registers), the TZIC (`IERx`, `SRx`, `FCRx`, `GTZC_IRQn` =
   8) and MPCBB1–4 (one Secure and one privileged bit per 512-byte SRAM
@@ -141,7 +141,7 @@ rsemu run stm32u5g9-tz --media firmware=secure.bin
 | GFXMMU | `st.gfxmmu` | registers at `0x4002C000` (12 KiB), the four 4 MiB **virtual buffers** at `0x24000000` (Secure alias `0x34000000`), `GFXMMU_IRQn` = 134, `RCC_AHB1ENR.GFXMMUEN` (bit 19): RM0456 §21's mapping — the 1024-line LUT (`LUTxL` buffered until `LUTxH`), 256 or 192 (`192BM`) sixteen-byte blocks a line, the 22-bit carry-less line offset, `BxCR`'s 8 MiB zone and offset, `DVR` for every unmapped block, the overflow flags `BxOF` and `AMEF`, their interrupts. The cache, prefetch and address cache are storage (`CCR`'s flush and invalidate complete at once). A master on `mem`: its physical accesses carry what `GFXMMUSEC`/`GFXMMUPRIV` give it. Behind two GTZC1 gates: `gfxmmu` (registers, `SECCFGR3` bit 25) and `gfxmmu-vb` (the buffers, bit 24) |
 | GPU2D | `st.gpu2d` | at `0x4002F000` (4 KiB), `GPU2D_IRQn`/`GPU2D_ER_IRQn` = 132/133, `RCC_AHB1ENR.GPU2DEN` (bit 20). **Registers only, and as storage**: RM0456 §45 describes the Neo-Chrom core's features and signals and documents no register and no command (the command set belongs to the licensed IP's software stack), so every word reads back what was written and resets to zero, the interrupt pins stay low, and **no command is executed** — software that waits for the GPU2D to finish a job waits forever. Behind `SECCFGR3` bit 23 |
 | DMA2D | `st.dma2d`, `variant = "h7"` | as on the U585 (above), plus the YCbCr foreground (`FGPFCCR.CM = 1011`, `CSS`) the JPEG codec's output goes through, which `stm32u5g9xx.h` has and `stm32u585xx.h` does not |
-| JPEG codec | `st.jpeg` | at `0x4002A000`, `JPEG_IRQn` = 140, `RCC_AHB1ENR.JPEGEN` (bit 15): the H7's codec as its `u5` variant (`src/dev/stm32/jpeg.rs`); RM0456 §46 gives the U5F9/U5G9's the same register map (`JPEG_TypeDef`), FIFOs and signals. Its input-FIFO request (`IFTF` with `IDMAEN`) is GPDMA1 request 124, `jpeg_rx_dma`, and its output-FIFO request (`OFTF` with `ODMAEN`) request 125, `jpeg_tx_dma` (RM0456 Table 137); the `jpeg_*_trg` GPDMA triggers are not wired, as no trigger is. Encoding is not modelled. Behind `SECCFGR3` bit 28 |
+| JPEG codec | `st.jpeg` | at `0x4002A000`, `JPEG_IRQn` = 140, `RCC_AHB1ENR.JPEGEN` (bit 15): the H7's codec as its `u5` variant (`src/jpeg.rs`); RM0456 §46 gives the U5F9/U5G9's the same register map (`JPEG_TypeDef`), FIFOs and signals. Its input-FIFO request (`IFTF` with `IDMAEN`) is GPDMA1 request 124, `jpeg_rx_dma`, and its output-FIFO request (`OFTF` with `ODMAEN`) request 125, `jpeg_tx_dma` (RM0456 Table 137); the `jpeg_*_trg` GPDMA triggers are not wired, as no trigger is. Encoding is not modelled. Behind `SECCFGR3` bit 28 |
 | DCACHE2 | `st.icache`, `variant = "dcache"` | at `0x40031800`, `DCACHE2_IRQn` = 138, `RCC_AHB1ENR.DCACHE2EN` (bit 21): DCACHE1's control block, no caching. Behind `SECCFGR3` bit 27 |
 
 Not modelled on `stm32u5g9-tz`, beyond the U585's list: **USB is OTG_HS** on
@@ -214,7 +214,7 @@ block, exactly as on the silicon. `tests/stm32u5_board.rs` proves it.
 | USART1–3, UART4/5, LPUART1 | `st.usart`, `variant = "u5"` | `TEACK`/`REACK`, the 8-deep FIFO mode, `PRESC`, `AUTOCR` |
 | TIM1/8 (advanced), TIM2–5 (TIM2/5 32-bit), TIM6/7 (basic), TIM15–17 | `st.tim`, `layout = "u5"` | the U5 register map with `CCR5`… `OR1` and `DCR`/`DMAR` at `0x3dc` |
 | LPTIM1, LPTIM3, LPTIM4 | `st.lptim` | at `0x46004400`/`4800`/`4C00`, `LPTIM1_IRQn` = 67, `LPTIM3_IRQn` = 98, `LPTIM4_IRQn` = 110 (`stm32u5g9xx.h`), `RCC_APB3ENR` bits 11–13, behind GTZC2 on the `-tz` boards: the sixteen-bit counter on its kernel clock — `lptim1clk` and `lptim34clk`, which RCC re-rates from `RCC_CCIPR3.LPTIM1SEL`/`LPTIM34SEL` (MSIK, LSI, HSI16, LSE; RM0456 §11.8) — with the prescaler, compare on both channels, `ARR`, the repetition counter and the update event, `PRELOAD`, one-shot and continuous starts, `COUNTRST`/`RSTARE`, and the `ARROK`/`CMPxOK`/`REPOK`/`DIEROK` write-completion flags a few kernel clocks after the write (RM0456 §56). `CNT` is worked out from time, never ticked. The external clock, encoder, trigger, input capture, outputs and DMA are not modelled. LPTIM2 is not placed |
-| DMA2D | `st.dma2d`, `variant = "u5"` | the Chrom-ART accelerator at `0x4002B000`: fills, copies, pixel-format conversion, blending and the U5's fixed-colour blends, both CLUTs; a pixel access per HCLK cycle; `RCC_AHB1ENR.DMA2DEN` (bit 18), `DMA2D_IRQn` = 118. On `stm32u585-tz` it is a securable peripheral behind GTZC1 (`SECCFGR3`/`PRIVCFGR3` bit 5), and, not being TrustZone-aware, its own accesses are Secure and privileged exactly when those bits say so (`src/dev/stm32/master.rs`) |
+| DMA2D | `st.dma2d`, `variant = "u5"` | the Chrom-ART accelerator at `0x4002B000`: fills, copies, pixel-format conversion, blending and the U5's fixed-colour blends, both CLUTs; a pixel access per HCLK cycle; `RCC_AHB1ENR.DMA2DEN` (bit 18), `DMA2D_IRQn` = 118. On `stm32u585-tz` it is a securable peripheral behind GTZC1 (`SECCFGR3`/`PRIVCFGR3` bit 5), and, not being TrustZone-aware, its own accesses are Secure and privileged exactly when those bits say so (`src/master.rs`) |
 | GPDMA1 | `st.gpdma` | sixteen channels at `0x40020000`, direct or linked-list programming, `PAM` padding/truncation/packing, the exchanges, 2D addressing and repeated blocks on 12–15, link step mode, suspend/abort, a Secure and privileged state per channel; a beat per HCLK cycle. The request lines of RM0456 Table 137 are wired for every block the board models — the U(S)ARTs (24–35), I2C1–4 with their control-event requests (12–23), the timers' channel, update and trigger requests (4, 5, 42–85; `st.tim` has no separate `COM` request, so 48, 55 and 81 are unwired) — so a `REQSEL` channel is paced by its peripheral. Triggers are not modelled |
 | I2C1–I2C4 | `st.i2c-v2`, `variant = "u5"` | at `0x40005400`, `0x40005800`, `0x46002800` and `0x40008400`; the v2 block plus `AUTOCR` at `0x2C`, `ADDRACLR`/`STOPFACLR` and the control-event DMA request (RM0456 §65); each masters a named transactional bus, `i2c1`…`i2c4`, which a board fragment puts its parts on; PCLK as the kernel clock; `I2Cx_EV`/`ER` at 55/56, 57/58, 88/89 and 101/100; `RCC_APB1ENR1` bits 21/22, `APB3ENR` bit 7, `APB1ENR2` bit 1. Behind GTZC1 (`SECCFGR1` bits 13, 14, 16) and GTZC2 (`SECCFGR1` bit 2, I2C3) on `stm32u585-tz` |
 | SPI1–SPI3 | `stm32.spi-h7`, `variant = "u5"` | at `0x40013000`, `0x40003800` and `0x46002000`: the H7's IP one revision on (RM0456 §68) — no `TSER`, `CFG1.BPASS`, `CFG2.RDIOM`/`RDIOP`, `AUTOCR`, no I²S — with SPI3 the limited instance (`fifo = 8`, 8/16-bit frames, `TSIZE` to 1023, no `CTSIZE`); each masters a named transactional bus, `spi1`…`spi3`; PCLK as the kernel clock; vectors 59, 60, 99; `RCC_APB2ENR` bit 12, `APB1ENR1` bit 14, `APB3ENR` bit 5; GPDMA1 requests 6–11. Behind GTZC1 (`SECCFGR2` bit 1, `SECCFGR1` bit 8) and GTZC2 (`SECCFGR1` bit 0, SPI3) on `stm32u585-tz` |
@@ -301,7 +301,7 @@ block, exactly as on the silicon. `tests/stm32u5_board.rs` proves it.
   `replace object dsi`, points the LTDC at the virtual buffer and runs an
   adapted command mode refresh. The panel's picture is checked pixel by
   pixel and by hash, and the running board's snapshot restores to the same
-  state hash. `src/dev/stm32/gfxmmu/tests.rs` has RM0456 §21.4.2's worked
+  state hash. `src/gfxmmu/tests.rs` has RM0456 §21.4.2's worked
   example.
 - `tests/stm32u5_hal.rs` — **ST's own HAL**, built by
   `scripts/fetch-testdata.sh stm32u5-hal` from pinned commits with

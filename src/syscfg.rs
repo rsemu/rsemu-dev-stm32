@@ -231,7 +231,7 @@
 //! *through* the space, so the topology lock is already held for reading on
 //! this very thread, and [`AddressSpace::topology`] would deadlock against it
 //! while [`AddressSpace::try_topology`] can only ever fail. The documented
-//! alternative — a [`Deferred`](crate::core::device::Deferred) action — is
+//! alternative — a [`Deferred`](rsemu_core::device::Deferred) action — is
 //! drained after a scheduler *event*, a whole quantum after the `LDR` that the
 //! remap was supposed to redirect. A decoder has neither problem, and it is
 //! also what the die is: the alias at zero is address decoding, not a second
@@ -245,7 +245,7 @@
 //! A decoder is a call per access, which code running at zero — a boot
 //! loader that copies itself into SRAM and remaps, issue #220 — would pay on
 //! every fetch, and which no translated block can be built on. So the window
-//! also publishes itself as a passage (`core::space`'s `passage`): all of it
+//! also publishes itself as a passage (`rsemu_core::space`'s `passage`): all of it
 //! clear, shifted to the selected source, whenever an encoding with memory is
 //! selected. A core's caches then reach the memory behind it directly, and a
 //! `MEMRMP` write that moves the window withdraws and republishes, which is a
@@ -304,8 +304,8 @@
 //! Apache-2.0) for the U5. No emulator source of any licence was
 //! consulted (`ROADMAP.md` §1).
 //!
-//! [`AddressSpace::topology`]: crate::core::space::AddressSpace::topology
-//! [`AddressSpace::try_topology`]: crate::core::space::AddressSpace::try_topology
+//! [`AddressSpace::topology`]: rsemu_core::space::AddressSpace::topology
+//! [`AddressSpace::try_topology`]: rsemu_core::space::AddressSpace::try_topology
 
 use ::core::fmt;
 use alloc::boxed::Box;
@@ -314,22 +314,22 @@ use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::BusError;
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::BusError;
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::realize::BindCtx;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema, port_index};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{
     AccessConstraints, AddressSpace, Clear, Mapping, MemAttrs, MemOps, MemResult, Perms, Region,
     RegionRef, Transparency,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::realize::BindCtx;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema, port_index};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.syscfg";
@@ -776,7 +776,7 @@ struct BootAlias {
     /// How many bytes the window is.
     len: u64,
     /// What the window publishes to the caches of the spaces it is mapped
-    /// in (`core::space`'s `passage`): all of it clear, shifted to `base`,
+    /// in (`rsemu_core::space`'s `passage`): all of it clear, shifted to `base`,
     /// while an encoding with memory is selected. A decoder forwards with
     /// nothing to judge and no state of its own, so skipping it is
     /// unobservable — and then a core's fetches through the alias are plain
@@ -2107,7 +2107,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -2116,7 +2116,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Syscfg::new(props)?)))
 }
 

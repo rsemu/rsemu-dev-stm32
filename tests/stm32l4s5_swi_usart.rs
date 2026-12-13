@@ -1,7 +1,7 @@
 //! A secure element on a single-wire link whose host end is a USART, polled
 //! with transmit flags through a command (rsemu #225).
 //!
-//! UART4 of an `stm32l4s5` is the host end of a `bus::swi` link
+//! UART4 of an `stm32l4s5` is the host end of a `rsemu_bus::swi` link
 //! (`swi = "se-host"`, `timing = "brr"`) — the Coldcard Mk4's wiring — and an
 //! `atmel.atecc` is the part, on its own 1 MHz oscillator or on `hse / 8`, a
 //! crystal it shares with the USART's kernel clock. Hand-assembled Thumb-2
@@ -31,11 +31,12 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::swi::{SwiLink, SwiSlave, Token, links, tokens_of};
 use rsemu_core::Device;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::state::{MachineShape, StateReader, StateWriter};
 use rsemu_core::value::Width;
@@ -508,7 +509,7 @@ fn run(clock: PartClock, delay_us: u64) -> (Vec<u8>, Vec<u64>) {
     options.realize.media.insert("firmware", firmware(delay_us));
     let registry = catalog::registry().expect("a registry");
     let source = board(clock);
-    let mut m = crate::common::machine::build(BOARD, &source, &registry, &options)
+    let mut m = rsemu_core::machine::build(BOARD, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let part = m.device("se").expect("the part").device().clone();
     *tap.device.lock().unwrap() = Some(part);

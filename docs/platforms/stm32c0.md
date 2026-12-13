@@ -167,9 +167,10 @@ machine "two-chips" {
   outside it, whatever `system-reset` says; while it stays low `rcc.hold`
   holds the core, which boots from its vectors when the pad rises. Undriven
   it is pulled up and does nothing, which is the catalog board.
-* The `include` resolves through `catalog::ShippedIncludes`, the loader
-  `rsemu::machine::build` uses, in any build with `machine-stm32c011`; a
-  board with a loader of its own can hand it `catalog::template("stm32c011")`.
+* Enable `machine-stm32c011` and call `rsemu_dev_stm32::register` on a
+  `rsemu_core::machine::Catalog`. Pass the catalog's `build_options()` to
+  `rsemu_core::machine::build` to resolve the `include`. A custom loader can
+  obtain the same source through `Catalog::templates`.
 
 `st.rcc`'s clock outputs take a link (`sysclk = sysclk`) as well as a quoted
 name: a quoted name is a plain string and would name the machine-level
@@ -257,4 +258,4 @@ the main chip's pin to `gpu.rcc.nrst` with a pull-up, as above.
   direct line on this board.
 * The core is the shared v6-M model, which charges a Cortex-M0's cycle
   counts; the M0+'s two-stage pipeline is not modelled
-  (`src/cpu/arm/v7m/v6m.rs`).
+  (`rsemu-cpu-arm/src/v7m/v6m.rs`).

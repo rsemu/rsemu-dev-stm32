@@ -3,7 +3,7 @@
 use super::*;
 use alloc::vec::Vec;
 
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn secure() -> MemAttrs {
     MemAttrs::DEFAULT.with_secure(true).with_privileged(true)
@@ -359,12 +359,12 @@ fn a_wrapped_key_unwraps_into_the_key_registers() {
 #[cfg(feature = "dev-stm32-tamp")]
 #[test]
 fn the_boot_hardware_key_comes_from_tamp_until_a_tamper_erases_it() {
-    let tamp = crate::dev::stm32::tamp::Tamp::build(true);
+    let tamp = crate::tamp::Tamp::build(true);
     let s = Saes::build(1);
     s.attach_secrets(Arc::clone(tamp.secrets()));
     let key = hex("000102030405060708090a0b0c0d0e0f");
     let tamp_regs = tamp.region("").unwrap();
-    let crate::core::space::RegionKind::Io(ops) = tamp_regs.kind() else {
+    let rsemu_core::space::RegionKind::Io(ops) = tamp_regs.kind() else {
         unreachable!()
     };
     // BKP0R is KEY[31:0] (Table 480).

@@ -16,8 +16,9 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::{MemAttrs, RamStore, Region};
 use rsemu_core::value::Width;
 
@@ -61,7 +62,7 @@ fn boot(board: &str) -> (Machine, Arc<RamStore>) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", image());
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     let pins = Arc::new(RamStore::new(0x4_0000));
     machine

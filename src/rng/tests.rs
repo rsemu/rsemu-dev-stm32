@@ -1,12 +1,12 @@
 use super::*;
-use crate::core::device::Deferred;
-use crate::core::hosts::HostObjects;
-use crate::core::props::Value;
-use crate::core::space::RequesterId;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicBool;
-use crate::core::wire::{Wire, WireId, WireIdAllocator, WireSink};
 use alloc::vec::Vec;
+use rsemu_core::device::Deferred;
+use rsemu_core::hosts::HostObjects;
+use rsemu_core::props::Value;
+use rsemu_core::space::RequesterId;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicBool;
+use rsemu_core::wire::{Wire, WireId, WireIdAllocator, WireSink};
 
 const CR: u64 = 0x00;
 const SR: u64 = 0x04;
@@ -201,7 +201,7 @@ fn a_debug_read_of_dr_neither_consumes_a_word_nor_clears_drdy() {
 
 #[test]
 fn every_register_but_dr_is_steady() {
-    // `core::idle` may skip a poll of `SR.DRDY`; never one of `DR`, whose
+    // `rsemu_core::idle` may skip a poll of `SR.DRDY`; never one of `DR`, whose
     // read pops the word — even while it reads zero, since the catch-up
     // before the read can be what sets `DRDY`.
     let d = Rng::build(1, 40, false, Fault::None);
@@ -618,7 +618,7 @@ fn a_snapshot_round_trips_to_an_identical_state() {
     Device::load(&restored, &mut chunk.reader()).unwrap();
 
     // Copied out one at a time: two `LockRank::DEVICE` locks at once is a
-    // lock-order violation, and `core::sync` says so rather than hanging.
+    // lock-order violation, and `rsemu_core::sync` says so rather than hanging.
     let before = *saved.regs.state.lock();
     let after = *restored.regs.state.lock();
     assert_eq!(after, before);
@@ -820,7 +820,7 @@ fn a_dr_pop_counts_four_delivered_bytes_and_a_debug_peek_counts_nothing() {
     for _ in 0..5 {
         peek(&d, DR);
     }
-    assert_eq!(meter.read(), crate::core::EntropyReading::default());
+    assert_eq!(meter.read(), rsemu_core::EntropyReading::default());
     // `SR` and `CR` are not the generator.
     read(&d, SR);
     read(&d, CR);
@@ -845,17 +845,17 @@ fn a_dr_pop_counts_four_delivered_bytes_and_a_debug_peek_counts_nothing() {
 }
 
 /// A board with two `st.rng` blocks on a 48 MHz `RNG_CLK`.
-fn two_rng_board() -> crate::machine::Machine {
-    let mut options = crate::machine::BuildOptions::new();
+fn two_rng_board() -> rsemu_core::machine::Machine {
+    let mut options = rsemu_core::machine::BuildOptions::new();
     options.classes.insert(schema());
-    for s in crate::machine::builtin::schemas() {
+    for s in rsemu_core::machine::builtin::schemas() {
         options.classes.insert(s);
     }
     bind(&mut options.bindings).expect("nothing else claims st.rng");
-    crate::machine::builtin::bind(&mut options.bindings).expect("builtins");
-    let mut registry = crate::core::Registry::new();
+    rsemu_core::machine::builtin::bind(&mut options.bindings).expect("builtins");
+    let mut registry = rsemu_core::Registry::new();
     register(&mut registry).expect("nothing else claims st.rng");
-    crate::machine::builtin::register(&mut registry).expect("builtins");
+    rsemu_core::machine::builtin::register(&mut registry).expect("builtins");
     let text = concat!(
         "machine \"m\" {\n",
         "  osc rngclk = 48000000 Hz\n",
@@ -866,7 +866,7 @@ fn two_rng_board() -> crate::machine::Machine {
         "  map mem 0x50060c00 size 0xc = rng2\n",
         "}\n"
     );
-    crate::machine::build("t.machine", text, &registry, &options).expect("the board builds")
+    rsemu_core::machine::build("t.machine", text, &registry, &options).expect("the board builds")
 }
 
 const RNG1: u64 = 0x5006_0800;
@@ -874,8 +874,8 @@ const RNG2: u64 = 0x5006_0c00;
 
 /// Switch both blocks on, then pop `pops.0` words from the first and
 /// `pops.1` from the second through the bus, letting each word mature.
-fn drive(machine: &mut crate::machine::Machine, pops: (u32, u32)) {
-    use crate::core::clock::GlobalTime;
+fn drive(machine: &mut rsemu_core::machine::Machine, pops: (u32, u32)) {
+    use rsemu_core::clock::GlobalTime;
     let space = Arc::clone(machine.space("mem").expect("mem"));
     for base in [RNG1, RNG2] {
         space
@@ -907,7 +907,7 @@ fn two_instances_on_one_machine_count_independently() {
     // A debugger reading the second block's `DR` through the bus.
     let space = Arc::clone(machine.space("mem").expect("mem"));
     machine
-        .run_for(crate::core::clock::GlobalTime::from_nanos(2_000))
+        .run_for(rsemu_core::clock::GlobalTime::from_nanos(2_000))
         .expect("the machine runs");
     for _ in 0..4 {
         space

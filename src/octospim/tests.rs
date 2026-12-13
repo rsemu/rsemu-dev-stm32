@@ -2,9 +2,9 @@
 //! cross the matrix, the gate, and the snapshot.
 
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 /// A memory that writes down what reached it.
 #[derive(Debug, Default)]
@@ -200,16 +200,16 @@ fn the_registers_are_deaf_until_ospimen_and_a_reset_restores_the_routing() {
     assert_eq!(rig.peek(0x04), 0, "unclocked: reads zero");
     enable
         .sink
-        .set_level(WireId::new(1), 0, crate::core::wire::Level::High);
+        .set_level(WireId::new(1), 0, rsemu_core::wire::Level::High);
     assert_eq!(rig.peek(0x04), 0x0301_0111, "and the write was lost");
     rig.poke(0x04, 0);
     assert_eq!(rig.peek(0x04), 0);
     reset
         .sink
-        .set_level(WireId::new(2), 0, crate::core::wire::Level::High);
+        .set_level(WireId::new(2), 0, rsemu_core::wire::Level::High);
     reset
         .sink
-        .set_level(WireId::new(2), 0, crate::core::wire::Level::Low);
+        .set_level(WireId::new(2), 0, rsemu_core::wire::Level::Low);
     assert_eq!(rig.peek(0x04), 0x0301_0111, "OSPIMRST");
     rig.poke(0x04, 0);
     Device::reset(&rig.ospim, ResetKind::Warm);

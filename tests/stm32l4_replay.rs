@@ -54,9 +54,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::chardev::{CharPort, ports};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
 use rsemu_core::record::{InputLog, Recorder};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -195,7 +196,7 @@ fn board(recorder: &Arc<Recorder>) -> (Machine, Arc<CharPort>) {
     options.realize.media.insert("firmware", image());
     options.realize.recorder = Some(Arc::clone(recorder));
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize onto a recorder: {e}"));
     let port = ports::open(&options.realize.hosts, "console").expect("USART2 opened it");
     (m, port)

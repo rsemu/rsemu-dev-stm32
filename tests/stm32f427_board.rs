@@ -24,12 +24,13 @@
 
 mod common;
 
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::host::display::{PixelFormat, Scanout, Surface};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::{PixelFormat, Scanout, Surface};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 /// `DBGMCU_IDCODE`.
 const IDCODE: u64 = 0xe004_2000;
@@ -169,8 +170,8 @@ fn firmware() -> Vec<u8> {
 /// interpreter, unless `RSEMU_V7M_ENGINE` names another — which is how every
 /// test in this file is run again under `engine = "jit"` and `"jit-host"`,
 /// the translated engines that must leave the guest exactly where the
-/// interpreter does (`cpu::arm::v7m::engine`).
-fn engine_from_env(options: &mut crate::common::machine::BuildOptions) {
+/// interpreter does (`rsemu_cpu_arm::v7m::engine`).
+fn engine_from_env(options: &mut rsemu_core::machine::BuildOptions) {
     if let Ok(engine) = std::env::var("RSEMU_V7M_ENGINE") {
         options
             .resolve
@@ -197,10 +198,9 @@ fn boot_with(params: &[(&str, &str)], image: Vec<u8>) -> (Machine, PanelScanout)
     }
     engine_from_env(&mut options);
     options.realize.media.insert("firmware", image);
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    let machine = match crate::common::machine::build(entry.name, entry.source, &registry, &options)
-    {
+    let machine = match rsemu_core::machine::build(entry.name, entry.source, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     };

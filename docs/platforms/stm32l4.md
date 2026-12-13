@@ -1,8 +1,8 @@
 # STM32L476, STM32L496 and STM32L4S5 — the `stm32l476`, `stm32l496` and `stm32l4s5` machines
 
 Consumed by: `machines/stm32l476.machine`, `machines/stm32l496.machine`,
-`machines/stm32l4s5.machine`, `src/dev/stm32/octospim.rs`,
-`scripts/gen-stm32l4-machines.py`, `src/dev/stm32/`, `src/cpu/arm/v7m`.
+`machines/stm32l4s5.machine`, `src/octospim.rs`,
+`scripts/gen-stm32l4-machines.py`, `src/`, `rsemu-cpu-arm/src/v7m`.
 
 The first STM32L4 board. The **STM32L476RGT6** is the microcontroller on ST's
 NUCLEO-L476RG: a Cortex-M4F, 1 MiB of flash, 96 KiB of SRAM1 and 32 KiB of
@@ -126,7 +126,7 @@ Five, each as small as the board needed, each with a unit test beside it:
 
 ## The FMC, and where a parallel LCD goes
 
-`st.fmc` (`src/dev/stm32/fmc.rs`, feature `dev-stm32-fmc`) is the flexible
+`st.fmc` (`src/fmc.rs`, feature `dev-stm32-fmc`) is the flexible
 memory controller, which firmware uses for external static memory and for
 parallel (Intel-8080 style) LCD modules. Two addresses are involved and they
 are easy to confuse:
@@ -155,7 +155,7 @@ bus.topology().map(Region::io("panel", 1 << 26, Arc::new(panel)), 0)?; // NE1
 ```
 
 A machine file does the same with `map fmcbus 0 size … = some.region`. The
-module documentation of `src/dev/stm32/fmc.rs` has the worked example, the
+module documentation of `src/fmc.rs` has the worked example, the
 access rules (a disabled sub-bank, a write with `WREN` clear and a NOR bank
 without `FACCEN` are bus errors — RM0351 §16.4, §16.6.6 — while a width that
 does not match `MWID` is split or narrowed, §16.4.1) and the list of what is
@@ -201,7 +201,7 @@ Putting it on a board is four statements; a board for firewall work should
 be a second machine or a parameter, and that is a decision for whoever needs
 it.
 
-Idle skipping does reach through it. The filter answers `core::idle`'s three
+Idle skipping does reach through it. The filter answers `rsemu_core::idle`'s three
 questions — `steady_read`, `steady_fetch` and `plain_write` — for an access
 it would let through with no effect of its own, by asking the memory behind
 it, so a poll loop is skipped with the firewall in the path as it is without
@@ -278,7 +278,7 @@ flag and a cheaper hold on the downstream map took that to 168. What is left
 is that the core's fetches and loads go through a device call and a second
 dispatch rather than the core's own access cache — four times slower than a
 board without the firewall, enabled or not. Making it cheaper is a change to
-`core::space` (a way for a filter to hand the core plain memory while it has
+`rsemu_core::space` (a way for a filter to hand the core plain memory while it has
 nothing to decide), not to this board.
 
 `tests/stm32l496_board.rs` runs a bootloader's use of the firewall as code:
@@ -327,7 +327,7 @@ one table rather than a second script. Checked against ST's `stm32l4s5xx.h`
 
 An L4+ has two OCTOSPI controllers and two *ports* — sets of pins — and a
 matrix between them (RM0432 §20.4.2). `st.octospim` (new, in
-`src/dev/stm32/octospim.rs`, under the `dev-stm32-octospi` feature) is that
+`src/octospim.rs`, under the `dev-stm32-octospi` feature) is that
 matrix as an SPI bridge: each controller masters a bus of its own (`ospi1`,
 `ospi2`), the manager is the one slave on both, and it forwards a frame to
 the port whose `PnCR` gives that controller its chip select and clock — and
@@ -407,7 +407,7 @@ domain, `hse * 48000000 / hse-hz`: 48 MHz whatever the crystal.
 - **A gated block answers nothing.** With `OTGFSEN` clear the registers read
   zero and drop writes, no frame runs, and the device half answers no token.
   The first two are ST's rule for every gated peripheral; the last is the
-  model's own choice (`src/dev/usb/dwc2/gate.rs` says why), not the manual's.
+  model's own choice (`rsemu-dev-usb/src/dwc2/gate.rs` says why), not the manual's.
 - **The wake-up.** EXTI's direct line 17 ("OTG FS wakeup", Table 62) has no
   driver; there is no suspend and no wake-up from Stop.
 
@@ -693,14 +693,14 @@ corresponding section being read:
   panel mapped behind NE1 — a command write, parameter and pixel writes at
   the address with the D/CX line set, and a read strobe, asserted cycle for
   cycle, with the same writes refused before `FMCEN` and before `MBKEN`.
-- `machine::catalog`'s `every_shipped_machine_realizes` and
+- `rsemu/src/machine/catalog/tests.rs`'s `every_shipped_machine_realizes` and
   `every_shipped_machine_resumes_from_its_own_snapshot` include the board.
 - `tests/stm32l4_board.rs`, module `otg_fs` — five more, also corpus-free:
   the block at `0x50000000` gated by `AHB2ENR.OTGFSEN`, reset by
   `AHB2RSTR.OTGFSRST`, with RM0351's reset values and `PWR_CR2.USV` reading
   back; off the bus until `GCCFG.PWRDWN` and a B-session, with `SRQINT` and
   `SEDET`; the enumeration above; the V<sub>BUS</sub>-sensing bring-up; and
-  a hand-assembled handler at vector 67 taking the `USBRST` interrupt. `src/dev/usb/dwc2/device/tests.rs` has the `l4` variant's unit
+  a hand-assembled handler at vector 67 taking the `USBRST` interrupt. `rsemu-dev-usb/src/dwc2/device/tests.rs` has the `l4` variant's unit
   tests and its snapshot round trip.
 - There is **no vendor-HAL test yet**, which the U5 and WB boards have. ST's
   L4 HAL built for this part and run to a checked console line is the next

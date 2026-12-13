@@ -1,9 +1,9 @@
 use super::*;
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicBool, Ordering};
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
 use alloc::vec;
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicBool, Ordering};
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 const ADC2: u64 = 0x100;
 const ADC3: u64 = 0x200;

@@ -13,11 +13,11 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{ChipSelect, SpiBus};
-use crate::core::device::Device;
-use crate::core::props::{Props, Value};
-use crate::core::space::{MemAttrs, MemOps, RegionKind, RegionRef};
-use crate::dev::psram::{AP_MEMORY, KGD, Psram};
+use rsemu_bus::spi::{ChipSelect, SpiBus};
+use rsemu_core::device::Device;
+use rsemu_core::props::{Props, Value};
+use rsemu_core::space::{MemAttrs, MemOps, RegionKind, RegionRef};
+use rsemu_dev_storage::psram::{AP_MEMORY, KGD, Psram};
 
 use super::Octospi;
 

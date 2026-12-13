@@ -8,8 +8,9 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, build, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::{Machine, build};
 use rsemu_core::record::Recorder;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;

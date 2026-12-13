@@ -33,11 +33,12 @@ mod common;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::common::machine::realize::Instance;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::{Device, DeviceClass, RealizeCtx, ResetKind, SinkPin};
 use rsemu_core::error::Result;
+use rsemu_core::machine::Machine;
+use rsemu_core::machine::realize::Instance;
 use rsemu_core::sched::{AccessKind, LazyHandle};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -409,15 +410,11 @@ fn run(waiting: Waiting) -> (Machine, Vec<Edge>) {
     registry
         .add(&PROBE_CLASS)
         .expect("the probe is a new class");
-    let mut machine = match crate::common::machine::build(
-        "stm32h747-probe.machine",
-        BOARD,
-        &registry,
-        &options,
-    ) {
-        Ok(m) => m,
-        Err(e) => panic!("the board does not realize: {e}"),
-    };
+    let mut machine =
+        match rsemu_core::machine::build("stm32h747-probe.machine", BOARD, &registry, &options) {
+            Ok(m) => m,
+            Err(e) => panic!("the board does not realize: {e}"),
+        };
     let mut elapsed = 0u64;
     while peek32(&machine, MARKER) != DONE_MARK && elapsed < 50_000_000 {
         machine

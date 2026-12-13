@@ -131,7 +131,7 @@
 //! [`Electrodes::press`] holds a key by that name — every channel it names
 //! reads a full finger while any held key names it — and the frontend's
 //! keyboard reaches it the way it reaches a `keypad.matrix`, through
-//! `host::input::tsc`, which tries the names `host::input::keypad` documents
+//! `crate::tsc::keys`, which tries the names `rsemu_dev_periph::keys` documents
 //! for a host key (`1`–`9`, `0`, `*`, `#`, the arrows, Return as `enter`/`ok`,
 //! and any printable character as itself). The L4 machine files take the
 //! layout from their `tsc-keys` parameter, so a board — or `rsemu run
@@ -173,18 +173,18 @@ use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.tsc";
@@ -523,17 +523,17 @@ fn parse_keys(layout: &str) -> Result<Vec<Key>> {
 /// The build's named TSC electrode ports — the same rendezvous `keypad::keys`
 /// and `samd51::adc::ptc` use: a name travels from the machine file into the
 /// TSC's constructor, and the host and the device resolve it against the
-/// build's own [`HostObjects`](crate::core::hosts::HostObjects).
+/// build's own [`HostObjects`](rsemu_core::hosts::HostObjects).
 pub mod touch {
     use super::{CHANNELS, Electrodes};
     use alloc::string::String;
     use alloc::sync::Arc;
     use alloc::vec::Vec;
 
-    use crate::core::error::Result;
-    use crate::core::hosts::{HostKind, HostObjects};
-    use crate::core::props::Props;
-    use crate::core::record::{Channel, FnSink, InputSink};
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{HostKind, HostObjects};
+    use rsemu_core::props::Props;
+    use rsemu_core::record::{Channel, FnSink, InputSink};
 
     /// The kind a TSC port is filed under in a build's [`HostObjects`].
     pub const KIND: HostKind = HostKind::door("tsc", make_sink);
@@ -549,7 +549,7 @@ pub mod touch {
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if another kind of host object holds the name.
+    /// [`rsemu_core::Error::Config`] if another kind of host object holds the name.
     pub fn open(hosts: &HostObjects, name: &str) -> Result<Arc<Electrodes>> {
         hosts.open(KIND, name, Electrodes::new)
     }
@@ -1501,7 +1501,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1510,7 +1510,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Tsc::new(props)?)))
 }
 

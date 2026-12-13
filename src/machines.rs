@@ -5,7 +5,7 @@
 
 // Every board is optional; a build with none still compiles this module.
 #[allow(unused_imports)]
-use crate::machine::{BuiltinImage, Catalog, CatalogEntry};
+use rsemu_core::machine::{BuiltinImage, Catalog, CatalogEntry};
 
 /// The `spi-flash` board, when this build has a hart, the SPI bus and the
 /// serial-flash devices.
@@ -295,139 +295,139 @@ static STM32C011_CHIP: &str = include_str!("../machines/stm32c011-chip.machine")
 /// If a board or template of the same name and different text is already in
 /// the catalog, or registering a family fails.
 #[allow(unused_variables)]
-pub(crate) fn register(c: &mut Catalog) -> crate::core::Result<()> {
+pub(crate) fn register(c: &mut Catalog) -> rsemu_core::Result<()> {
     #[cfg(feature = "machine-spi-flash")]
     {
-        crate::cpu::riscv::register(c)?;
-        crate::dev::storage::register(c)?;
+        rsemu_cpu_riscv::register(c)?;
+        rsemu_dev_storage::register(c)?;
         c.add_machine(&SPI_FLASH)?;
     }
     #[cfg(feature = "machine-stm32f407")]
     {
-        crate::bus::register(c)?;
-        crate::cpu::arm::register(c)?;
-        crate::dev::periph::register(c)?;
-        crate::dev::secure::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_bus::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_periph::register(c)?;
+        rsemu_dev_secure::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32F407)?;
     }
     #[cfg(feature = "machine-stm32f427")]
     {
-        crate::bus::register(c)?;
-        crate::cpu::arm::register(c)?;
-        crate::dev::display::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_bus::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_display::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32F427)?;
     }
     #[cfg(feature = "machine-stm32f469")]
     {
-        crate::bus::register(c)?;
-        crate::cpu::arm::register(c)?;
-        crate::dev::display::register(c)?;
-        crate::dev::periph::register(c)?;
-        crate::dev::storage::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_bus::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_display::register(c)?;
+        rsemu_dev_periph::register(c)?;
+        rsemu_dev_storage::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32F469)?;
     }
     #[cfg(feature = "machine-stm32u575")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32U575)?;
     }
     #[cfg(feature = "machine-stm32u585")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32U585)?;
     }
     #[cfg(feature = "machine-stm32u585-tz")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32U585_TZ)?;
     }
     #[cfg(feature = "machine-stm32u5g9-tz")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32U5G9_TZ)?;
     }
     #[cfg(feature = "machine-stm32wb55")]
     {
-        crate::cpu::arm::register(c)?;
+        rsemu_cpu_arm::register(c)?;
         c.add_machine(&STM32WB55)?;
     }
     #[cfg(feature = "machine-stm32wb35")]
     {
-        crate::cpu::arm::register(c)?;
+        rsemu_cpu_arm::register(c)?;
         c.add_machine(&STM32WB35)?;
     }
     #[cfg(feature = "machine-stm32l476")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32L476)?;
     }
     #[cfg(feature = "machine-stm32c011")]
     {
-        crate::bus::register(c)?;
-        crate::cpu::arm::register(c)?;
+        rsemu_bus::register(c)?;
+        rsemu_cpu_arm::register(c)?;
         c.add_machine(&STM32C011)?;
         c.add_template("stm32c011-chip", STM32C011_CHIP)?;
     }
     #[cfg(feature = "machine-stm32f042")]
     {
-        crate::cpu::arm::register(c)?;
+        rsemu_cpu_arm::register(c)?;
         c.add_machine(&STM32F042)?;
         c.add_template("stm32f042-chip", STM32F042_CHIP)?;
     }
     #[cfg(feature = "machine-stm32f205")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32F205)?;
     }
     #[cfg(feature = "machine-stm32l496")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32L496)?;
     }
     #[cfg(feature = "machine-stm32h743")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32H743)?;
     }
     #[cfg(feature = "machine-stm32h753")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32H753)?;
     }
     #[cfg(feature = "machine-stm32h747")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::display::register(c)?;
-        crate::dev::periph::register(c)?;
-        crate::dev::storage::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_display::register(c)?;
+        rsemu_dev_periph::register(c)?;
+        rsemu_dev_storage::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32H747)?;
     }
     #[cfg(feature = "machine-stm32h757")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::display::register(c)?;
-        crate::dev::periph::register(c)?;
-        crate::dev::storage::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_display::register(c)?;
+        rsemu_dev_periph::register(c)?;
+        rsemu_dev_storage::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32H757)?;
     }
     #[cfg(feature = "machine-stm32l4s5")]
     {
-        crate::cpu::arm::register(c)?;
-        crate::dev::usb::register(c)?;
+        rsemu_cpu_arm::register(c)?;
+        rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32L4S5)?;
     }
     Ok(())

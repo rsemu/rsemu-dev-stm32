@@ -24,9 +24,10 @@
 
 mod common;
 
-use crate::common::machine::machine::DeviceEntry;
-use crate::common::machine::{Machine, build, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::{GlobalTime, Rational};
+use rsemu_core::machine::machine::DeviceEntry;
+use rsemu_core::machine::{Machine, build};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 

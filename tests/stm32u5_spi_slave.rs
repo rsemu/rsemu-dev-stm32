@@ -9,9 +9,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_bus::spi::{ChipSelect, SpiBus, buses};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -46,7 +47,7 @@ fn board() -> (Machine, Arc<SpiBus>) {
     options.realize.media.insert("firmware", image);
     let bus = buses::open(&options.realize.hosts, "spi1").expect("SPI1 bus");
     let registry = catalog::registry().expect("registry");
-    let machine = crate::common::machine::build("spi-slave.machine", BOARD, &registry, &options)
+    let machine = rsemu_core::machine::build("spi-slave.machine", BOARD, &registry, &options)
         .expect("SPI slave board");
     (machine, bus)
 }

@@ -65,9 +65,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::ArmV7m;
@@ -160,7 +161,7 @@ fn boot(board: &str, engine: &str, firmware: Vec<u8>) -> Board {
         kept.push(&cpu);
         Ok(cpu)
     });
-    let mut options = crate::common::machine::BuildOptions::new()
+    let mut options = rsemu_core::machine::BuildOptions::new()
         .with_classes(catalog::classes())
         .with_bindings(bindings);
     options
@@ -170,7 +171,7 @@ fn boot(board: &str, engine: &str, firmware: Vec<u8>) -> Board {
     options.realize.media.insert("firmware", firmware);
     let entry = catalog::machine(board).expect("this build ships the board");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     let mut cpus = captured.all();
     assert_eq!(cpus.len(), 1);

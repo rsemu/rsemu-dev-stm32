@@ -2,7 +2,7 @@
 //!
 //! On a board with a firewall the core's space holds nothing but the
 //! firewall's `bus` window, so every load, store and fetch the core makes is a
-//! call into the filter. `core::idle` confirms a loop only when every load and
+//! call into the filter. `rsemu_core::idle` confirms a loop only when every load and
 //! fetch is steady and every store plain, and a device that does not say so is
 //! neither — so until the filter answered those questions, no loop on such a
 //! board could be skipped, with the firewall switched on or off (#87).
@@ -34,9 +34,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::{ArmV7m, Engine};
@@ -161,12 +162,12 @@ fn board_from(
         kept.push(&cpu);
         Ok(cpu)
     });
-    let mut options = crate::common::machine::BuildOptions::new()
+    let mut options = rsemu_core::machine::BuildOptions::new()
         .with_classes(catalog::classes())
         .with_bindings(bindings);
     options.realize.media.insert("firmware", vec![0u8; 0x100]);
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build("stm32l4-firewall", source, &registry, &options)
+    let machine = rsemu_core::machine::build("stm32l4-firewall", source, &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"));
     let cpu = cores.all().pop().expect("one core");
 

@@ -60,10 +60,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::chardev::{CharPort, ports};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
 use rsemu_core::record::{InputLog, Recorder};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -208,7 +209,7 @@ fn boot_with(
     options.realize.catch_up_every_round = every_round;
     options.realize.recorder = recorder.cloned();
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(BOARD, &source(), &registry, &options)
+    let machine = rsemu_core::machine::build(BOARD, &source(), &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let cpu = cores.all().pop().expect("one core");
     let usart2 = ports::open(&options.realize.hosts, "usart2").expect("USART2 opened its port");
@@ -239,7 +240,7 @@ fn snapshot(m: &Machine) -> (u64, Vec<(String, Vec<u8>)>) {
     for info in reader.chunks() {
         let mut data = reader.load_raw(info.path).expect("a chunk").2.to_vec();
         if info.path == "/sched" {
-            // The round-robin cursor (`machine::save_sched`: the instant, 16
+            // The round-robin cursor (`rsemu_core::machine::machine::save_sched`: the instant, 16
             // bytes, the event sequence counter, 8, then the cursor, 8). It
             // moves on once a round, so it counts them, and fewer rounds is
             // the whole of what delivering an operation whole changes; the

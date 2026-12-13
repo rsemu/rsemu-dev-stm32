@@ -35,10 +35,10 @@ use alloc::vec::Vec;
 
 use purecrypto::cipher::{Aes128, BlockCipher};
 
-use crate::core::entropy::EntropyMeter;
-use crate::core::error::{Error, Result};
-use crate::core::rand::Stream;
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::entropy::EntropyMeter;
+use rsemu_core::error::{Error, Result};
+use rsemu_core::rand::Stream;
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
 
 // ---------------------------------------------------------------------------
 // Status codes (AN5270 §4.1, Table 468)

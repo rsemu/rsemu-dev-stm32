@@ -12,7 +12,7 @@
 //!
 //! **This module is v1**, the awkward one, and it is the awkward one on
 //! purpose: its clearing sequences are the sharpest test in this tree of the
-//! [`MemAttrs::debug`](crate::core::space::MemAttrs::debug) rule. Reading `SR1`
+//! [`MemAttrs::debug`](rsemu_core::space::MemAttrs::debug) rule. Reading `SR1`
 //! and then reading `SR2` clears `ADDR`; a debugger that dumped the register
 //! block would clear it for the guest, the guest's next poll would find it
 //! clear, and its driver would hang — a bug that only appears when somebody
@@ -21,7 +21,7 @@
 //!
 //! The v2 block belongs under a name of its own when somebody needs it. It is
 //! not a mode of this one — and somebody did: it is
-//! [`crate::dev::stm32::i2c_v2`], class `st.i2c-v2`, behind the
+//! [`crate::i2c_v2`], class `st.i2c-v2`, behind the
 //! `dev-stm32-i2c-v2` feature. The two are cross-checked against one EEPROM in
 //! that module's `the_v1_and_v2_blocks_leave_the_same_bytes_in_the_same_eeprom`,
 //! which is the only thing they share.
@@ -34,7 +34,7 @@
 //! renumber the chapter — it is §27 in Rev. 21 — so the revision is part of the
 //! citation. Section numbers below (§25.3.3, §25.6.6 …) are Rev. 4's.
 //!
-//! The bus itself is NXP **UM10204**; see [`crate::bus::i2c`]. No emulator was
+//! The bus itself is NXP **UM10204**; see [`rsemu_bus::i2c`]. No emulator was
 //! consulted (`ROADMAP.md` §1), and the Linux `i2c-stm32` driver is GPLv2 and
 //! was not opened.
 //!
@@ -72,7 +72,7 @@
 //! makes another controller on the same board stall on it.
 //!
 //! The slave face is **one object serving both links**
-//! ([`ControllerWires::attach_slave`](crate::bus::i2c::wires::ControllerWires::attach_slave)):
+//! ([`ControllerWires::attach_slave`](rsemu_bus::i2c::wires::ControllerWires::attach_slave)):
 //! a transactional [`I2cBus`] routes to it by address, a wired one reaches it
 //! from the edges on the two nets this peripheral would otherwise drive. There
 //! is therefore no way for the two to disagree, which was the whole objection
@@ -116,7 +116,7 @@
 //! tick of its next SCL edge, and is caught up before any register access. One
 //! bit period costs `Tlow + Thigh` ticks of that domain, derived from `CCR`,
 //! `DUTY` and `F/S` by §25.6.8's own formulas — **and it costs the same in both
-//! link models**, because [`crate::bus::i2c`] fixes the half-period count of
+//! link models**, because [`rsemu_bus::i2c`] fixes the half-period count of
 //! every bus event and only the controller decides what a half period lasts.
 
 use ::core::fmt;
@@ -124,24 +124,24 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 
-use crate::bus::i2c::wires::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::i2c::wires::{
     ControllerWires, ControllerWiresState, MasterEvent, MasterOp, pin as line,
 };
-use crate::bus::i2c::{
+use rsemu_bus::i2c::{
     Ack, Address, BYTE_HALF_PERIODS, Direction, GENERAL_CALL, I2cBus, I2cSlave, Link,
     START_HALF_PERIODS, STOP_HALF_PERIODS, Transaction, buses,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 #[cfg(all(test, feature = "dev-at24c"))]
 mod tests;
@@ -284,10 +284,10 @@ const NO_EVENT: u64 = u64::MAX;
 
 /// The rank this controller's own state takes.
 ///
-/// **Below** [`crate::bus::i2c::WIRES_RANK`], which is the direction traffic
+/// **Below** [`rsemu_bus::i2c::WIRES_RANK`], which is the direction traffic
 /// actually runs once the peripheral can be addressed: an edge on the net
 /// reaches the bit engine, the bit engine calls the slave face, and the slave
-/// face is this register file. [`crate::bus::i2c::FABRIC_RANK`] documents the
+/// face is this register file. [`rsemu_bus::i2c::FABRIC_RANK`] documents the
 /// whole ladder; the same argument puts this below the fabric, which is the
 /// transactional spelling of the identical call chain.
 ///
@@ -396,7 +396,7 @@ enum Op {
 }
 
 impl Op {
-    /// The half periods this event costs, taken from [`crate::bus::i2c`] so
+    /// The half periods this event costs, taken from [`rsemu_bus::i2c`] so
     /// both link models charge the scheduler the same.
     const fn halves(self) -> u32 {
         match self {
@@ -752,7 +752,7 @@ impl Stm32I2c {
     ///
     /// * `link` — `"transactional"` or `"wired"`. **Required**, and
     ///   deliberately so: `docs/buses/low-speed.md` asks for this choice to be
-    ///   made rather than defaulted into, and `bus::spi` set the precedent.
+    ///   made rather than defaulted into, and `rsemu_bus::spi` set the precedent.
     /// * `bus` — the name of the [`I2cBus`] to drive. Required for
     ///   `transactional`. A `wired` controller drives its lines instead, but a
     ///   bus named here still carries its **slave face**, so a machine may put
@@ -808,7 +808,7 @@ impl Stm32I2c {
     /// # Errors
     ///
     /// [`Error::Config`] if the bus already holds
-    /// [`MAX_SLAVES`](crate::bus::i2c::MAX_SLAVES) devices.
+    /// [`MAX_SLAVES`](rsemu_bus::i2c::MAX_SLAVES) devices.
     pub fn with_bus(link: Link, bus: Option<Arc<I2cBus>>) -> Result<Stm32I2c> {
         let shared = Arc::new(Shared {
             state: Mutex::with_rank(STATE_RANK, State::default()),
@@ -1206,7 +1206,7 @@ impl Shared {
     /// An address byte is a START plus an address to [`I2cBus`] and eight bits
     /// plus an acknowledge to a wired slave, so this is the one place the two
     /// links have to be told apart — and it is written so that the *slave* sees
-    /// the identical sequence of [`I2cSlave`](crate::bus::i2c::I2cSlave) calls
+    /// the identical sequence of [`I2cSlave`](rsemu_bus::i2c::I2cSlave) calls
     /// either way.
     fn transactional_byte(&self, byte: u8) -> Ack {
         let Some(bus) = self.bus.as_ref() else {
@@ -1415,7 +1415,7 @@ impl Shared {
     ///
     /// Runs with **no lock held across an outward call**: each step decides
     /// what to do under the state lock, releases it, then drives the wire or
-    /// reaches the bus (`core::device`, the re-entrancy contract).
+    /// reaches the bus (`rsemu_core::device`, the re-entrancy contract).
     fn advance_to(&self, target: u64) {
         if !self.gate.live() {
             // No peripheral clock, no SCL: nothing is shifted and no bus event
@@ -2386,7 +2386,7 @@ pub static ST_I2C_CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&ST_I2C_CLASS)
 }
 
@@ -2395,7 +2395,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Stm32I2c::new(props)?)))
 }
 
@@ -2411,7 +2411,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered for this class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 4, |r, out| {
         let ticks = r.read_u64()?;
         let cr1 = r.read_u32()?;
@@ -2425,8 +2425,8 @@ pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()>
 
 /// What the validator should know about `st.i2c`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     let schema = ClassSchema::new(CLASS_NAME)
         .prop(
             PropSchema::new("link", ValueKind::Str)

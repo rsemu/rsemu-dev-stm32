@@ -65,7 +65,7 @@
 //! bit is. A linked object that publishes a
 //! [`MasterAttrs`] is told at bind,
 //! and after every register write, reset and load
-//! ([`crate::dev::stm32::master`]). The cell is derived from the registers
+//! ([`crate::master`]). The cell is derived from the registers
 //! and is not in either snapshot.
 //!
 //! A debug access (`MemAttrs::debug`) is never judged and never raises a
@@ -75,7 +75,7 @@
 //! **What it costs.** The SRAM behind an MPCBB is reached through this
 //! object on every access rather than as host memory — the price of a
 //! decision that depends on who asks, the same one the space's own
-//! [`Masters`](crate::core::space::Masters) filter charges, and paid only by a
+//! [`Masters`](rsemu_core::space::Masters) filter charges, and paid only by a
 //! board that maps the gate (the `TZEN = 1` machine). A peripheral was never
 //! host memory, so its gate costs one more call.
 //!
@@ -172,21 +172,21 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{
+use crate::master::{MasterAttrs, TZSC_MASTER};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::realize::BindCtx;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{
     AccessConstraints, AddressSpace, MemAttrs, MemOps, MemResult, RamStore, Region, RegionKind,
     RegionRef,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU32, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireSource};
-use crate::dev::stm32::master::{MasterAttrs, TZSC_MASTER};
-use crate::machine::Instance;
-use crate::machine::realize::BindCtx;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU32, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireSource};
 
 #[cfg(test)]
 mod tests;
@@ -2025,7 +2025,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -2034,7 +2034,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Gtzc::new(props)?)))
 }
 

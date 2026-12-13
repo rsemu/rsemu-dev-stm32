@@ -1,6 +1,6 @@
-//! The spin detector on a whole board (`core::spin`).
+//! The spin detector on a whole board (`rsemu_core::spin`).
 //!
-//! The unit tests in `cpu::arm::v7m` say the interpreter's hooks fire. This
+//! The unit tests in `rsemu_cpu_arm::v7m` say the interpreter's hooks fire. This
 //! says the thing the feature actually exists for: firmware polling a word that
 //! never changes, on a *machine*, with the run stopping and naming the loop
 //! instead of hanging until somebody's patience runs out.
@@ -14,8 +14,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::spin;
 use rsemu_core::trace::EventKind;
 
@@ -63,7 +64,7 @@ fn board() -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware());
     let registry = catalog::registry().expect("a registry");
-    match crate::common::machine::build(entry.name, entry.source, &registry, &options) {
+    match rsemu_core::machine::build(entry.name, entry.source, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     }

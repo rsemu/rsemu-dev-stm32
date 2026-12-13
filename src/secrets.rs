@@ -16,8 +16,8 @@
 //! state: neither device serializes it, and TAMP republishes it after a
 //! load.
 
-use crate::core::device::ExportId;
-use crate::core::sync::{AtomicBool, AtomicU32, Ordering};
+use rsemu_core::device::ExportId;
+use rsemu_core::sync::{AtomicBool, AtomicU32, Ordering};
 
 /// The export TAMP publishes its [`DeviceSecrets`] under.
 pub const TAMP_SECRETS: ExportId = ExportId(0x5301);

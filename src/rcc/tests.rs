@@ -7,11 +7,11 @@
 
 use super::*;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::MemAttrs;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::MemAttrs;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 // -- F4 register offsets, as a test writes them ------------------------------
 
@@ -712,7 +712,7 @@ fn the_rtcclk_domain_is_rated_against_the_lse_crystal() {
         DELAY,
         alloc::vec![(ClockOutput::RTCCLK, String::from("rtcclk"))],
     );
-    let mut forest = crate::core::clock::ClockForest::new();
+    let mut forest = rsemu_core::clock::ClockForest::new();
     let lse = forest
         .add_oscillator("lse", Rational::integer(32_768))
         .expect("a crystal");
@@ -975,7 +975,7 @@ fn pwr_dbp_reaches_the_rcc_over_a_wire() {
     // `wire pwr.dbp -> rcc.dbp`. Neither device holds a lock across the hop —
     // PWR drives the level after its critical section and the RCC's sink
     // stores it in an atomic — so the ranked lock order is never tested.
-    use crate::dev::stm32::pwr::{self, Pwr};
+    use crate::pwr::{self, Pwr};
 
     let rcc = f4();
     let pwr = Pwr::with_config(pwr::Variant::F4, 8);
@@ -1020,7 +1020,7 @@ fn driving() -> (Rcc, Arc<ClockControl>) {
             (ClockOutput::TIMCLK2, String::from("timclk2")),
         ],
     );
-    let mut forest = crate::core::clock::ClockForest::new();
+    let mut forest = rsemu_core::clock::ClockForest::new();
     let hse = forest
         .add_oscillator("hse", Rational::integer(8_000_000))
         .expect("a crystal");
@@ -2456,7 +2456,7 @@ fn the_wb_drives_cpu2_s_clock_domain_against_sysclk() {
             (ClockOutput::HCLK4, String::from("hclk4")),
         ],
     );
-    let mut forest = crate::core::clock::ClockForest::new();
+    let mut forest = rsemu_core::clock::ClockForest::new();
     let hse = forest
         .add_oscillator("hse", Rational::integer(32_000_000))
         .unwrap();
@@ -2534,7 +2534,7 @@ fn every_reset_cause_latches_pinrstf_with_its_own_flag() {
 
 #[test]
 fn with_system_reset_a_cause_resets_the_machine_once_an_edge() {
-    use crate::core::device::MachineReset;
+    use rsemu_core::device::MachineReset;
     let props = Props::new()
         .with("variant", Value::from("wb"))
         .with("system-reset", Value::from(true));
@@ -2830,7 +2830,7 @@ fn the_c0_drives_its_domains_against_the_48mhz_rc() {
         DELAY,
         alloc::vec![(ClockOutput::SYSCLK, String::from("sysclk"))],
     );
-    let mut forest = crate::core::clock::ClockForest::new();
+    let mut forest = rsemu_core::clock::ClockForest::new();
     let hsi = forest
         .add_oscillator("hsi48", Rational::integer(48_000_000))
         .unwrap();
@@ -2854,7 +2854,7 @@ fn an_rcc_output_may_be_a_link() {
         .with("hsi", Value::from(48_000_000u64))
         .with(
             "sysclk",
-            Value::Link(crate::core::props::Link::new("main.sysclk").unwrap()),
+            Value::Link(rsemu_core::props::Link::new("main.sysclk").unwrap()),
         )
         .with("hclk", Value::from("hclk"));
     let rcc = Rcc::new(&props).unwrap();
@@ -3302,8 +3302,8 @@ fn mig_load(into: &dyn Device, version: u32, body: &[u8]) {
     }
     let bytes = w.to_vec().unwrap();
     let table = {
-        let mut m = crate::core::state::Migrations::new();
-        crate::dev::stm32::rcc::migrations(&mut m).expect("the component's migrations");
+        let mut m = rsemu_core::state::Migrations::new();
+        crate::rcc::migrations(&mut m).expect("the component's migrations");
         m
     };
     let reader = StateReader::new(&bytes).unwrap();

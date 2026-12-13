@@ -3,7 +3,7 @@
 //!
 //! # Which one, and why it is a class of its own
 //!
-//! [`crate::dev::stm32::i2c`] models **v1** — the F1/F2/F4/L1 part, with `CCR`,
+//! [`crate::i2c`] models **v1** — the F1/F2/F4/L1 part, with `CCR`,
 //! `DR` and the `SR1`-then-`SR2` clearing dance — and its header says the v2
 //! block "belongs under a name of its own when somebody needs it. It is not a
 //! mode of this one." This is that name.
@@ -24,7 +24,7 @@
 //! * **Flags are cleared by writing `ICR`**, not by reading one register and
 //!   then another. That makes this block far *less* hazardous for a debugger
 //!   than v1 — but not free of hazard, because reading `RXDR` still pops the
-//!   receive register, so [`MemAttrs::debug`](crate::core::space::MemAttrs::debug)
+//!   receive register, so [`MemAttrs::debug`](rsemu_core::space::MemAttrs::debug)
 //!   still has to be honoured and a debug dump still has to change nothing.
 //! * **`TIMINGR` sets the timing**, as two explicit half periods plus a
 //!   prescaler, rather than `CCR` plus a `FREQ` field the software has to keep
@@ -39,7 +39,7 @@
 //! of the citation. Section numbers below (§39.4.7, §39.7.2 …) are RM0351
 //! Rev. 9's.
 //!
-//! The bus itself is NXP **UM10204**; see [`crate::bus::i2c`]. No emulator was
+//! The bus itself is NXP **UM10204**; see [`rsemu_bus::i2c`]. No emulator was
 //! consulted (`ROADMAP.md` §1); the Linux `i2c-stm32f7` driver is GPLv2 and was
 //! not opened.
 //!
@@ -59,7 +59,7 @@
 //!   hardware generates by itself** (§39.4.8), and `STOPF` after it.
 //! * `TIMINGR` as the actual SCL timing (§39.4.5), so a transfer costs the
 //!   virtual time the guest's timing configuration asks for — and costs the
-//!   same in both link models, because [`crate::bus::i2c`] fixes the
+//!   same in both link models, because [`rsemu_bus::i2c`] fixes the
 //!   half-period count of every bus event and only the controller decides what
 //!   a half period lasts.
 //! * SMBus **PEC** (§39.4.13): `PECEN`, `CR2.PECBYTE`, the CRC-8 itself, `PECR`
@@ -67,7 +67,7 @@
 //! * The `I2Cx_EV` and `I2Cx_ER` interrupt outputs, gated by the six event
 //!   enables and `ERRIE` exactly as §39.7.1 lists them, and the two DMA request
 //!   outputs `TXDMAEN`/`RXDMAEN` raise, in the level style
-//!   [`crate::dev::stm32::dma`] asks a peripheral for.
+//!   [`crate::dma`] asks a peripheral for.
 //!
 //! **Slave mode, §39.4.9, on both links**: `OAR1` with its 7- or 10-bit own
 //! address, `OAR2` with `OA2MSK`, the general call under `GCEN`, `ADDR` with
@@ -77,7 +77,7 @@
 //! ending a leg and a stretched clock waiting for the next `NBYTES`.
 //!
 //! The slave face is **one object serving both links**
-//! ([`ControllerWires::attach_slave`](crate::bus::i2c::wires::ControllerWires::attach_slave)):
+//! ([`ControllerWires::attach_slave`](rsemu_bus::i2c::wires::ControllerWires::attach_slave)):
 //! a transactional [`I2cBus`] routes to it by address, a wired one reaches it
 //! from the edges on the two nets this peripheral would otherwise drive, and
 //! the clock stretch is then a level anything else on the bus can see rather
@@ -149,7 +149,7 @@
 //!
 //! §39.4.5 gives the timings as `t_PRESC = (PRESC+1) × t_I2CCLK`,
 //! `t_SCLL = (SCLL+1) × t_PRESC` and `t_SCLH = (SCLH+1) × t_PRESC`, which is
-//! exactly the `(Tlow, Thigh)` pair [`crate::bus::i2c`]'s cost model wants: a
+//! exactly the `(Tlow, Thigh)` pair [`rsemu_bus::i2c`]'s cost model wants: a
 //! START is [`START_HALF_PERIODS`] half periods, a byte is
 //! [`BYTE_HALF_PERIODS`], a STOP is [`STOP_HALF_PERIODS`], and the two halves
 //! alternate. `SDADEL` and `SCLDEL` place the data edge *within* a bit rather
@@ -169,7 +169,7 @@
 //! controller publishes the operation's last half period as its event and,
 //! whenever it is caught up, drives every half period that has fallen due, in
 //! order, exactly as it would one wake-up at a time — `stm32.spi`'s rule for a
-//! frame (`crate::bus::spi`, *Frame-level delivery on a wired link*). A part
+//! frame (`rsemu_bus::spi`, *Frame-level delivery on a wired link*). A part
 //! that stretches the clock, sits in a timed state (an EEPROM's write cycle)
 //! or listens to a pin of its own fails the check, as does any other sink or
 //! driver on the nets, and the operation goes edge by edge; so does every
@@ -182,24 +182,24 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 
-use crate::bus::i2c::wires::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::i2c::wires::{
     ControllerWires, ControllerWiresState, MasterEvent, MasterOp, pin as line,
 };
-use crate::bus::i2c::{
+use rsemu_bus::i2c::{
     Ack, Address, BYTE_HALF_PERIODS, Direction, GENERAL_CALL, I2cBus, I2cSlave, Link,
     START_HALF_PERIODS, STOP_HALF_PERIODS, Transaction, buses,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 #[cfg(all(test, feature = "dev-at24c"))]
 mod tests;
@@ -456,7 +456,7 @@ pub mod pin {
     /// The `I2Cx_ER` interrupt output, level driven.
     pub const ER: &str = "er";
     /// The transmit DMA request, raised while `TXDMAEN` and `TXIS` are both
-    /// set. A level, in the style [`crate::dev::stm32::dma`] asks for.
+    /// set. A level, in the style [`crate::dma`] asks for.
     pub const TX_DRQ: &str = "tx-drq";
     /// The receive DMA request, raised while `RXDMAEN` and `RXNE` are both set.
     pub const RX_DRQ: &str = "rx-drq";
@@ -471,7 +471,7 @@ const NO_EVENT: u64 = u64::MAX;
 /// The rank this controller's own state takes.
 ///
 /// The same rank the v1 block takes, and for the same reason: **below**
-/// [`crate::bus::i2c::WIRES_RANK`], because an edge on the net reaches the bit
+/// [`rsemu_bus::i2c::WIRES_RANK`], because an edge on the net reaches the bit
 /// engine, the bit engine calls the slave face, and the slave face is this
 /// register file. Going the other way — a register write that submits a bus
 /// operation — releases this before it touches the engine, so the ladder only
@@ -586,7 +586,7 @@ enum Op {
 }
 
 impl Op {
-    /// The half periods this event costs, taken from [`crate::bus::i2c`] so
+    /// The half periods this event costs, taken from [`rsemu_bus::i2c`] so
     /// both link models charge the scheduler the same.
     const fn halves(self) -> u32 {
         match self {
@@ -1125,7 +1125,7 @@ impl Stm32I2cV2 {
     /// # Errors
     ///
     /// [`Error::Config`] if the bus already holds
-    /// [`MAX_SLAVES`](crate::bus::i2c::MAX_SLAVES) devices.
+    /// [`MAX_SLAVES`](rsemu_bus::i2c::MAX_SLAVES) devices.
     pub fn with_bus(link: Link, bus: Option<Arc<I2cBus>>) -> Result<Stm32I2cV2> {
         Stm32I2cV2::with_variant(link, bus, Variant::V2)
     }
@@ -1880,7 +1880,7 @@ impl Shared {
     ///
     /// Runs with **no lock held across an outward call**: each step decides
     /// what to do under the state lock, releases it, then drives the wire or
-    /// reaches the bus (`core::device`, the re-entrancy contract).
+    /// reaches the bus (`rsemu_core::device`, the re-entrancy contract).
     fn advance_to(&self, target: u64) {
         if !self.gate.live() {
             // No peripheral clock, no SCL: nothing is shifted and no bus event
@@ -2788,7 +2788,7 @@ pub static ST_I2C_V2_CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&ST_I2C_V2_CLASS)
 }
 
@@ -2797,14 +2797,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Stm32I2cV2::new(props)?)))
 }
 
 /// What the validator should know about `st.i2c-v2`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     let schema = ClassSchema::new(CLASS_NAME)
         .prop(
             PropSchema::new("link", ValueKind::Str)

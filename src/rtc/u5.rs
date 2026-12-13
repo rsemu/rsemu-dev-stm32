@@ -16,7 +16,7 @@ use super::{
     ISR_ITSF, ISR_RSF, ISR_SSRUF, ISR_TSF, ISR_TSOVF, ISR_WUTF, Outputs, Registers, State,
     WPR_KEY1, WPR_KEY2,
 };
-use crate::core::space::MemAttrs;
+use rsemu_core::space::MemAttrs;
 
 /// How many bytes of registers `variant = "u5"` decodes: the whole 1 KiB
 /// slot of RM0456 §2.3; `ALRBBINR` at `+0x74` is the last register.

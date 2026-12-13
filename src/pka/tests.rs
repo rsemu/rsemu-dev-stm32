@@ -3,7 +3,7 @@
 use super::*;
 use alloc::vec::Vec;
 
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn attrs() -> MemAttrs {
     MemAttrs::DEFAULT

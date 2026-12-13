@@ -687,7 +687,7 @@ machine "stm32l496" {
   # TSC, the touch sensing controller (RM0351 Rev 11 §26; src/tsc.rs)
   # ---------------------------------------------------------------------
   # Eight analog I/O groups, timed on HCLK. What its electrodes read is the
-  # host object `tsc` (`dev::stm32::tsc::touch`): untouched, every channel
+  # host object `tsc` (`rsemu_dev_stm32::tsc::touch`): untouched, every channel
   # counts a flat 1000; a full finger takes 200 off. `keys` names keys over
   # the electrodes for the host keyboard. The AF9 pins are not modelled:
   # the electrodes are the host object, not the GPIO pads.

@@ -22,13 +22,14 @@
 
 mod common;
 
-use crate::common::host::display::Scanout as _;
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::Scanout as _;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_display::lcd::panel::read_frame;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 const BOARD: &str = "stm32f469";
 
@@ -300,9 +301,9 @@ fn boot_with_qspi(
     if let Some(bytes) = qspi {
         options.realize.media.insert("qspi", bytes.to_vec());
     }
-    capture::install(&mut options).expect("the interception installs");
+    crate::common::install_panel_capture(&mut options).expect("the interception installs");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let panel = capture::take(&options.realize.hosts).expect("the board has a screen");
     (machine, panel)

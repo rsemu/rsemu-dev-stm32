@@ -22,9 +22,9 @@ mod common;
 
 use std::path::PathBuf;
 
-use crate::common::host::chardev::ports;
-use crate::common::machine::catalog;
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::ports;
 
 /// Where `fetch-testdata.sh stm32u5-hal` put the images, if anyone ran it.
 fn corpus() -> Option<PathBuf> {
@@ -45,7 +45,7 @@ fn run(board: &str, image: Vec<u8>) -> String {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", image);
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let mut m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     let port = ports::open(&options.realize.hosts, "console").expect("USART1 opened it");
 

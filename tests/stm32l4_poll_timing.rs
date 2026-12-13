@@ -22,8 +22,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::sched::ThreadingMode;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -83,7 +84,7 @@ fn boot_under(image: &[u8], quantum_ns: u64, dma: bool, mode: ThreadingMode) -> 
         "object spi1 \"stm32.spi\" \
          { clock = pclk2, variant = \"f7\", link = \"transactional\", bus = \"spi1\" }",
     );
-    let m = crate::common::machine::build(entry.name, &source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     // RCC_CR: MSIRANGE = 11 ("1011: range 11 around 48 MHz") and MSIRGSEL,
     // so the range is taken from this register rather than from RCC_CSR

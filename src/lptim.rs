@@ -57,7 +57,7 @@
 //!
 //! # Time
 //!
-//! The device is [lazily advanced](crate::core::sched) on its clock domain,
+//! The device is [lazily advanced](rsemu_core::sched) on its clock domain,
 //! which a machine file makes the kernel clock RCC selects:
 //!
 //! ```text
@@ -71,7 +71,7 @@
 //! at a time, so `CNT` read after a second at 16 MHz costs what one read
 //! costs. Only an instant that moves `irq` — a flag whose enable is set
 //! becoming set, or a write completing — is published as the
-//! [`next_event_tick`](crate::core::Device::next_event_tick). A guest access
+//! [`next_event_tick`](rsemu_core::Device::next_event_tick). A guest access
 //! is applied where its maker stands ([`LazyLink::accessor_tick`]), as in
 //! [`st.iwdg`](super::iwdg).
 //!
@@ -105,18 +105,18 @@ use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
 
-use crate::core::device::{Device, DeviceClass, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::Props;
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir};
+use rsemu_core::props::Props;
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.lptim";
@@ -1059,7 +1059,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1068,7 +1068,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Lptim::new(props)?)))
 }
 

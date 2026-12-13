@@ -25,8 +25,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -40,8 +41,8 @@ const RCC_CRRCR: u64 = RCC + 0x98;
 /// interpreter, unless `RSEMU_V7M_ENGINE` names another — which is how every
 /// test in this file is run again under `engine = "jit"` and `"jit-host"`,
 /// the translated engines that must leave the guest exactly where the
-/// interpreter does (`cpu::arm::v7m::engine`).
-fn engine_from_env(options: &mut crate::common::machine::BuildOptions) {
+/// interpreter does (`rsemu_cpu_arm::v7m::engine`).
+fn engine_from_env(options: &mut rsemu_core::machine::BuildOptions) {
     if let Ok(engine) = std::env::var("RSEMU_V7M_ENGINE") {
         options
             .resolve
@@ -59,7 +60,7 @@ fn boot(image: &[u8]) -> Machine {
     engine_from_env(&mut options);
     options.realize.media.insert("firmware", image.to_vec());
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"))
 }
 
@@ -469,7 +470,7 @@ fn a_dump_bound_to_sysmem_replaces_the_fill() {
         .media
         .insert("sysmem", [0x12u8, 0x34, 0x56, 0x78].to_vec());
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     assert_eq!(rd(&m, 0x1FFF_0000), 0x7856_3412);
     assert_eq!(rd(&m, 0x1FFF_0004), 0xFFFF_FFFF, "the fill past the dump");

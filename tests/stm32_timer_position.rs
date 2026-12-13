@@ -61,8 +61,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::sched::ThreadingMode;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -372,7 +373,7 @@ fn boot(board: &Board, image: Vec<u8>) -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", image);
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{} does not realize: {e}", board.name))
 }
 
@@ -1122,7 +1123,7 @@ fn in_slices_under(
         options.realize.scheduler.workers = workers;
     }
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let mut m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{} does not realize: {e}", board.name));
     let label = format!(
         "{}, {dma:?}, {mode:?} with {workers} workers, quantum {quantum_ns} ns, slices of \

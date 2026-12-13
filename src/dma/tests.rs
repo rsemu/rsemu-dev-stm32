@@ -5,10 +5,10 @@ use super::*;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::props::Value;
-use crate::core::space::{RamStore, Region as MemRegion};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::props::Value;
+use rsemu_core::space::{RamStore, Region as MemRegion};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 /// Where the RAM under every rig starts, and how much there is.
 const RAM_BASE: u64 = 0x2000_0000;
@@ -596,7 +596,7 @@ fn software_priority_is_served_before_a_lower_stream_number() {
 ///
 /// This is the shape `CLAUDE.md`'s re-entrancy contract exists for. Two things
 /// are being asserted, and both are asserted by the test not panicking in a
-/// debug build, where `core::sync`'s rank ladder turns a lock-order violation
+/// debug build, where `rsemu_core::sync`'s rank ladder turns a lock-order violation
 /// into a panic naming both ranks:
 ///
 /// * the controller does **not** hold its own `DEVICE`-ranked state lock
@@ -953,7 +953,7 @@ fn a_controller_without_a_space_is_a_machine_file_bug() {
 fn a_run_consumes_its_budget_when_there_is_nothing_to_move() {
     let rig = Rig::stream();
     let budget = Budget {
-        until: crate::core::clock::GlobalTime::ZERO,
+        until: rsemu_core::clock::GlobalTime::ZERO,
         ticks: 10_000,
     };
     assert_eq!(Device::run(&rig.dma, budget).ticks, 10_000);
@@ -974,9 +974,9 @@ fn a_run_consumes_its_budget_when_there_is_nothing_to_move() {
 // ---------------------------------------------------------------------------
 
 /// The STM32 family composed alone: the classes the board below names.
-fn family() -> crate::machine::Catalog {
-    let mut c = crate::machine::Catalog::new();
-    crate::dev::stm32::register(&mut c).expect("the STM32 family composes");
+fn family() -> rsemu_core::machine::Catalog {
+    let mut c = rsemu_core::machine::Catalog::new();
+    crate::register(&mut c).expect("the STM32 family composes");
     c
 }
 
@@ -1007,14 +1007,18 @@ machine "dma-mini" {
 
 #[test]
 fn a_board_gets_a_bus_master_paced_by_its_own_clock_domain() {
-    let options = crate::machine::BuildOptions::new()
+    let options = rsemu_core::machine::BuildOptions::new()
         .with_bindings(family().bindings().clone())
         .with_classes(family().classes().clone());
-    let mut machine =
-        match crate::machine::build("dma-mini.machine", BOARD, family().registry(), &options) {
-            Ok(m) => m,
-            Err(e) => panic!("{e}"),
-        };
+    let mut machine = match rsemu_core::machine::build(
+        "dma-mini.machine",
+        BOARD,
+        family().registry(),
+        &options,
+    ) {
+        Ok(m) => m,
+        Err(e) => panic!("{e}"),
+    };
 
     let space = Arc::clone(machine.space("mem").expect("mem"));
     let regs = 0x4002_6400u64;
@@ -1047,7 +1051,7 @@ fn a_board_gets_a_bus_master_paced_by_its_own_clock_domain() {
 
     // One quantum of a 2 MHz domain is 2000 ticks, and a tick is a beat.
     machine
-        .run_until(crate::core::clock::GlobalTime::from_nanos(1_000_000))
+        .run_until(rsemu_core::clock::GlobalTime::from_nanos(1_000_000))
         .expect("runs");
     assert_eq!(
         ndtr(),
@@ -1069,7 +1073,7 @@ fn a_board_gets_a_bus_master_paced_by_its_own_clock_domain() {
     );
 
     machine
-        .run_until(crate::core::clock::GlobalTime::from_nanos(2_000_000))
+        .run_until(rsemu_core::clock::GlobalTime::from_nanos(2_000_000))
         .expect("runs");
     assert_eq!(ndtr(), 0, "the next quantum finishes it");
     // TCIF0 and HTIF0 in `LISR`.
@@ -1082,11 +1086,12 @@ fn a_board_gets_a_bus_master_paced_by_its_own_clock_domain() {
 #[test]
 fn a_board_that_forgets_the_space_is_told_so() {
     let without = BOARD.replace("    space   = mem\n", "");
-    let options = crate::machine::BuildOptions::new()
+    let options = rsemu_core::machine::BuildOptions::new()
         .with_bindings(family().bindings().clone())
         .with_classes(family().classes().clone());
-    let err = crate::machine::build("dma-mini.machine", &without, family().registry(), &options)
-        .expect_err("a DMA controller with no space masters nothing");
+    let err =
+        rsemu_core::machine::build("dma-mini.machine", &without, family().registry(), &options)
+            .expect_err("a DMA controller with no space masters nothing");
     assert!(
         err.to_string().contains("masters the bus"),
         "the message names the fix: {err}"

@@ -16,8 +16,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -56,7 +57,7 @@ fn boot() -> Machine {
     options.realize.media.insert("firmware", SLEEP.to_vec());
     let registry = catalog::registry().expect("a registry");
     let entry = catalog::machine(BOARD).expect("this build ships the board");
-    crate::common::machine::build(BOARD, entry.source, &registry, &options)
+    rsemu_core::machine::build(BOARD, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"))
 }
 

@@ -26,9 +26,10 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::common::host::chardev::{CharPort, ports};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -241,7 +242,7 @@ fn boot(firmware: Vec<u8>) -> (Machine, Arc<CharPort>) {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware);
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("stm32f042 does not realize: {e}"));
     let console = ports::open(&options.realize.hosts, "console").expect("USART2 opened it");
     (m, console)
@@ -494,7 +495,7 @@ fn an_f042_wakes_an_st31_over_its_smartcard_line() {
     let registry = catalog::registry().expect("a registry");
     // `build` resolves `include` through the catalog's shipped descriptions
     // (`BuildOptions::includes`, filled by `build_options`).
-    let mut m = crate::common::machine::build("f042-st31.machine", PAIR, &registry, &options)
+    let mut m = rsemu_core::machine::build("f042-st31.machine", PAIR, &registry, &options)
         .unwrap_or_else(|e| panic!("the pair does not realize: {e}"));
     assert!(m.device("mcu.cpu").is_some() && m.device("se.sec").is_some());
 

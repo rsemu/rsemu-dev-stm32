@@ -255,18 +255,18 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU8, AtomicU32, AtomicU64, LockRank, Mutex, MutexGuard, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU8, AtomicU32, AtomicU64, LockRank, Mutex, MutexGuard, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.tim";
@@ -1403,7 +1403,7 @@ struct Shared {
     /// or [`DEFER_CLOCKED`]. For [`Shared::gated`], which takes no lock.
     /// Derived state, never serialized.
     deferred_clock: AtomicU8,
-    /// The [`thread_token`](crate::core::sync::thread_token) of the host
+    /// The [`thread_token`](rsemu_core::sync::thread_token) of the host
     /// thread running this timer's own catch-up ([`Tim::advance_to`]), or 0.
     /// An input arriving on that thread came back round a `TRGO` ring from
     /// the catch-up itself, and is taken where the timer stands.
@@ -1953,7 +1953,7 @@ impl Shared {
     fn take_input(&self, edge: Edge, high: bool) {
         self.sync_marked();
         let handle = self.lazy.handle();
-        let ring = self.advancing.load(Ordering::Relaxed) == crate::core::sync::thread_token();
+        let ring = self.advancing.load(Ordering::Relaxed) == rsemu_core::sync::thread_token();
         let mut ahead = None;
         if let Some(handle) = &handle
             && !ring
@@ -2620,7 +2620,7 @@ impl Shared {
     /// every round, a board has a dozen of them, and most are not even
     /// enabled. Those return here, before the links are cloned.
     ///
-    /// [`Wire::set`]: crate::core::wire::Wire::set
+    /// [`Wire::set`]: rsemu_core::wire::Wire::set
     fn drive(&self) {
         self.drive_pins(false);
     }
@@ -3370,7 +3370,7 @@ impl Tim {
         // An input that comes back round a `TRGO` ring from the drive below
         // is this catch-up's own, and is taken where the timer stands
         // (`Shared::take_input`).
-        let token = crate::core::sync::thread_token();
+        let token = rsemu_core::sync::thread_token();
         let outer = self.shared.advancing.swap(token, Ordering::Relaxed);
         // The re-entrancy contract: the lock is released before anything
         // outward happens (`ROADMAP.md` §4.4).
@@ -4050,7 +4050,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -4059,7 +4059,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Tim::new(props)?)))
 }
 

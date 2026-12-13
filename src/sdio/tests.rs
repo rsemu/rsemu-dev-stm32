@@ -8,11 +8,11 @@ use ::core::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireId, WireIdAllocator, WireSink};
-use crate::dev::sd::card::{BLOCK, Identity, IdentityText, Phase};
-use crate::dev::sd::{BusMode, SdCard};
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireId, WireIdAllocator, WireSink};
+use rsemu_dev_storage::sd::card::{BLOCK, Identity, IdentityText, Phase};
+use rsemu_dev_storage::sd::{BusMode, SdCard};
 
 /// A controller with a card in its socket.
 struct Rig {
@@ -683,10 +683,10 @@ fn the_dma_request_only_rises_with_dmaen_and_drops_when_the_fifo_empties() {
 mod with_dma2 {
     use super::*;
 
-    use crate::core::space::{
+    use crate::dma::{Dma, Variant};
+    use rsemu_core::space::{
         AddressSpace, RamStore, Region as MemRegion, RequesterId, UnassignedPolicy,
     };
-    use crate::dev::stm32::dma::{Dma, Variant};
 
     /// Where guest RAM sits in the rig's address space.
     const RAM_BASE: u64 = 0x2000_0000;

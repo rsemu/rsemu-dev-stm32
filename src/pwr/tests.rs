@@ -6,12 +6,12 @@
 
 use super::*;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::MemAttrs;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireIdAllocator};
 use alloc::vec::Vec;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::MemAttrs;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 /// How many ticks the tests give the regulator.
 const DELAY: u64 = 8;
@@ -57,7 +57,7 @@ fn dbp_is_clear_out_of_reset_and_drives_its_wire() {
     let sink = Arc::new(Probe::default());
     let wire = Wire::builder()
         .source(id)
-        .sink(Arc::clone(&sink) as Arc<dyn crate::core::wire::WireSink>, 0)
+        .sink(Arc::clone(&sink) as Arc<dyn rsemu_core::wire::WireSink>, 0)
         .build_shared();
     Device::connect(&pwr, DBP_PIN, WireSource::new(wire, id)).expect("dbp");
     assert!(!sink.is_high(), "and announces the level it is already at");
@@ -331,7 +331,7 @@ fn the_class_is_registrable_and_agrees_with_its_schema() {
 /// Somewhere for a driven level to land.
 #[derive(Debug, Default)]
 struct Probe {
-    high: crate::core::sync::AtomicU32,
+    high: rsemu_core::sync::AtomicU32,
 }
 
 impl Probe {
@@ -340,8 +340,8 @@ impl Probe {
     }
 }
 
-impl crate::core::wire::WireSink for Probe {
-    fn set_level(&self, _src: crate::core::wire::WireId, _line: u32, level: Level) {
+impl rsemu_core::wire::WireSink for Probe {
+    fn set_level(&self, _src: rsemu_core::wire::WireId, _line: u32, level: Level) {
         self.high
             .store(u32::from(level.is_high()), Ordering::Relaxed);
     }
@@ -355,7 +355,7 @@ impl crate::core::wire::WireSink for Probe {
 ///
 /// Drawing the `enable` wire is itself the assertion that RCC owns this clock,
 /// so a controller comes back gated **off** from this call.
-fn gate_pin(pwr: &Pwr, port: &str) -> (SinkPin, crate::core::wire::WireId) {
+fn gate_pin(pwr: &Pwr, port: &str) -> (SinkPin, rsemu_core::wire::WireId) {
     let ids = WireIdAllocator::new();
     let id = ids.alloc();
     let pin = Device::sink(pwr, port, &[id]).expect("a gate pin a PWR has");
@@ -369,7 +369,7 @@ fn watch_dbp(pwr: &Pwr) -> Arc<Probe> {
     let sink = Arc::new(Probe::default());
     let wire = Wire::builder()
         .source(id)
-        .sink(Arc::clone(&sink) as Arc<dyn crate::core::wire::WireSink>, 0)
+        .sink(Arc::clone(&sink) as Arc<dyn rsemu_core::wire::WireSink>, 0)
         .build_shared();
     Device::connect(pwr, DBP_PIN, WireSource::new(wire, id)).expect("dbp");
     sink
@@ -710,7 +710,7 @@ fn watch_c2boot(pwr: &Pwr) -> Arc<Probe> {
     let sink = Arc::new(Probe::default());
     let wire = Wire::builder()
         .source(id)
-        .sink(Arc::clone(&sink) as Arc<dyn crate::core::wire::WireSink>, 0)
+        .sink(Arc::clone(&sink) as Arc<dyn rsemu_core::wire::WireSink>, 0)
         .build_shared();
     Device::connect(pwr, C2BOOT_PIN, WireSource::new(wire, id)).expect("c2boot");
     sink
@@ -977,7 +977,7 @@ fn smpsen_follows_cr5_at_once_for_the_rcc() {
     let sink = Arc::new(Probe::default());
     let wire = Wire::builder()
         .source(id)
-        .sink(Arc::clone(&sink) as Arc<dyn crate::core::wire::WireSink>, 0)
+        .sink(Arc::clone(&sink) as Arc<dyn rsemu_core::wire::WireSink>, 0)
         .build_shared();
     Device::connect(&pwr, SMPSEN_PIN, WireSource::new(wire, id)).expect("smpsen");
     assert!(!sink.is_high(), "SMPSEN resets clear (RM0434 §5.6.8)");
@@ -1014,11 +1014,11 @@ struct LowPower {
 /// Counts the rising edges of a pulsed output.
 #[derive(Debug, Default)]
 struct Pulses {
-    rises: crate::core::sync::AtomicU32,
+    rises: rsemu_core::sync::AtomicU32,
 }
 
-impl crate::core::wire::WireSink for Pulses {
-    fn set_level(&self, _src: crate::core::wire::WireId, _line: u32, level: Level) {
+impl rsemu_core::wire::WireSink for Pulses {
+    fn set_level(&self, _src: rsemu_core::wire::WireId, _line: u32, level: Level) {
         if level.is_high() {
             self.rises.fetch_add(1, Ordering::Relaxed);
         }
@@ -1034,11 +1034,11 @@ impl LowPower {
         for (pin, sink) in [
             (
                 OFF_PIN,
-                Arc::clone(&off) as Arc<dyn crate::core::wire::WireSink>,
+                Arc::clone(&off) as Arc<dyn rsemu_core::wire::WireSink>,
             ),
             (
                 POR_PIN,
-                Arc::clone(&por) as Arc<dyn crate::core::wire::WireSink>,
+                Arc::clone(&por) as Arc<dyn rsemu_core::wire::WireSink>,
             ),
         ] {
             let id = ids.alloc();
@@ -1057,7 +1057,7 @@ impl LowPower {
 
     /// Drive an input pin.
     fn set(&self, pin: &str, high: bool) {
-        let src = crate::core::wire::WireId::new(7);
+        let src = rsemu_core::wire::WireId::new(7);
         let sink = Device::sink(&self.pwr, pin, &[src]).expect("a WB input");
         sink.sink.set_level(src, sink.line, Level::from_bool(high));
     }
@@ -1294,7 +1294,7 @@ fn a_wb_snapshot_taken_in_shutdown_resumes_there() {
 
 #[test]
 fn only_a_wb_has_the_low_power_pins() {
-    let src = crate::core::wire::WireId::new(1);
+    let src = rsemu_core::wire::WireId::new(1);
     let l4 = pwr(Variant::L4);
     for pin in [C1STOP_PIN, RTC_PIN, "wkup1"] {
         assert!(Device::sink(&l4, pin, &[src]).is_none(), "{pin}");
@@ -1619,8 +1619,8 @@ fn mig_load(into: &dyn Device, version: u32, body: &[u8]) {
     }
     let bytes = w.to_vec().unwrap();
     let table = {
-        let mut m = crate::core::state::Migrations::new();
-        crate::dev::stm32::pwr::migrations(&mut m).expect("the component's migrations");
+        let mut m = rsemu_core::state::Migrations::new();
+        crate::pwr::migrations(&mut m).expect("the component's migrations");
         m
     };
     let reader = StateReader::new(&bytes).unwrap();

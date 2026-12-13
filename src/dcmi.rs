@@ -30,9 +30,9 @@
 //!
 //! # Where the pixels come from
 //!
-//! A sensor is a separate device (`camera.sensor`, [`crate::dev::camera`])
+//! A sensor is a separate device (`camera.sensor`, [`rsemu_dev_periph::camera`])
 //! that this one meets through a named DVP port — the `sensor` property —
-//! and asks for a frame at each frame boundary ([`CameraSensor::frame`](crate::dev::camera::CameraSensor::frame)). A
+//! and asks for a frame at each frame boundary ([`CameraSensor::frame`](rsemu_dev_periph::camera::CameraSensor::frame)). A
 //! frame is typed: the active lines' samples, the blanking, which level of
 //! each sync is "valid", and whether BT.656 codes are embedded. Nothing in
 //! this tree samples `PIXCLK` edges, so the interface latches a frame at a
@@ -147,19 +147,19 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::camera::dvp::{self, DvpFrame, DvpPort, bt656};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
+use rsemu_dev_periph::camera::dvp::{self, DvpFrame, DvpPort, bt656};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "st.dcmi";
@@ -616,7 +616,7 @@ struct Shared {
     drq: Mutex<Option<WireSource>>,
     /// The controllers that serve `drq` on demand. Wiring, never saved.
     #[cfg(feature = "dev-stm32-dma")]
-    demand: Mutex<Vec<crate::dev::stm32::dma::OnDemand>>,
+    demand: Mutex<Vec<crate::dma::OnDemand>>,
     lazy: Mutex<Option<LazyHandle>>,
     /// Published for the scheduler's lock-free questions.
     ticks: AtomicU64,
@@ -1308,7 +1308,7 @@ impl Dcmi {
     /// of one, to serve it on demand.
     #[cfg(feature = "dev-stm32-dma")]
     fn claim_on_demand(&self) {
-        use crate::dev::stm32::dma::RequestPin;
+        use crate::dma::RequestPin;
         let port = self.shared.drq.lock().clone();
         let mut out = Vec::new();
         if let Some(port) = port {
@@ -1325,7 +1325,7 @@ impl Dcmi {
                 #[cfg(feature = "dev-stm32-dmamux")]
                 if let Some(pin) = sink
                     .as_any()
-                    .and_then(|a| a.downcast_ref::<crate::dev::stm32::dmamux::InputPin>())
+                    .and_then(|a| a.downcast_ref::<crate::dmamux::InputPin>())
                     && let Some(handle) = pin.serve_on_demand(id)
                 {
                     out.push(handle);
@@ -1588,7 +1588,7 @@ impl Instance for Dcmi {}
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1597,7 +1597,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Dcmi::new(props)?)))
 }
 

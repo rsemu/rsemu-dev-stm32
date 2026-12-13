@@ -10,7 +10,7 @@
 #
 # An STM32F205 in LQFP64 has no FSMC (DS6329 Table 2), so a board built on one
 # -- the KeepKey is -- drives an 8080 panel from two GPIO ports: eight data
-# lines on one, the strobes on the other. `bus::i8080::Pins` is the front end
+# lines on one, the strobes on the other. `rsemu_bus::i8080::Pins` is the front end
 # for that, and this board is the shortest path that puts a real `st.gpio`
 # between the guest's register writes and the panel's pins.
 #

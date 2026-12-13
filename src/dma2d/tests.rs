@@ -4,12 +4,12 @@ use super::*;
 
 use alloc::vec::Vec;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::{RamStore, Region as MemRegion};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::{RamStore, Region as MemRegion};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 /// Where the RAM under every rig starts, and how much there is.
 const RAM: u32 = 0x2000_0000;
@@ -1371,7 +1371,7 @@ impl MemOps for AttrProbe {
 
 #[test]
 fn every_access_carries_the_attribute_the_tzsc_publishes() {
-    use crate::dev::stm32::master::{MasterAttrs, TZSC_MASTER};
+    use crate::master::{MasterAttrs, TZSC_MASTER};
     let rig = Rig::new(Variant::U5);
     let probe = Arc::new(AttrProbe::default());
     rig.space

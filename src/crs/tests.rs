@@ -1,8 +1,8 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicBool, Ordering};
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
 use alloc::vec::Vec;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicBool, Ordering};
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 const CR: u64 = 0x00;
 const CFGR: u64 = 0x04;

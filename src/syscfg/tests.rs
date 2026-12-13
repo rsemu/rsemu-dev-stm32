@@ -1,9 +1,9 @@
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicU32, Ordering};
-use crate::core::wire::{Wire, WireIdAllocator};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicU32, Ordering};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 /// An F407's: the F4 map and the nine ports RM0090 §9.2.3 lists.
 fn syscfg() -> Syscfg {
@@ -166,7 +166,7 @@ fn memrmp_reads_back_and_only_mem_mode_is_writable() {
 /// Small stores rather than the part's real sizes, because what is being
 /// tested is the decode and not the geometry.
 fn boot_rig() -> (Arc<Syscfg>, Arc<AddressSpace>) {
-    use crate::core::space::RamStore;
+    use rsemu_core::space::RamStore;
 
     const FLASH: u64 = 0x0800_0000;
     const SRAM: u64 = 0x2000_0000;
@@ -259,7 +259,7 @@ fn memrmp_switches_the_boot_alias_to_sram() {
 
 #[test]
 fn the_boot_alias_is_plain_memory_to_a_cache_and_a_remap_moves_the_generation() {
-    use crate::core::space::{AccessCache, Perms};
+    use rsemu_core::space::{AccessCache, Perms};
 
     let (s, space) = boot_rig();
     bind_boot(&s, &space);
@@ -938,7 +938,7 @@ fn the_mem_mode_inputs_set_the_reset_value_and_only_at_a_reset() {
 
 #[test]
 fn a_c0_mem_mode_moves_the_boot_alias() {
-    use crate::core::space::RamStore;
+    use rsemu_core::space::RamStore;
 
     const FLASH: u64 = 0x0800_0000;
     const SRAM: u64 = 0x2000_0000;
@@ -1097,7 +1097,7 @@ fn an_h7_snapshot_round_trips_to_identical_state() {
 
 #[test]
 fn a_dual_core_h7_mirrors_bcm4_bcm7_and_the_m4s_boot_addresses() {
-    use crate::core::props::Value;
+    use rsemu_core::props::Value;
     let h7 = |cores: u64| {
         Props::new()
             .with("variant", Value::from("h7"))

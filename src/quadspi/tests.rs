@@ -3,9 +3,9 @@
 //! what the part answers.
 
 use super::*;
-use crate::core::props::Value;
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::props::Value;
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 /// `FSIZE` for a 1 MiB part, whose size is `2^(FSIZE + 1)`.
 const FSIZE: u32 = 19 << DCR_FSIZE_SHIFT;
@@ -48,9 +48,9 @@ struct Recorder {
     frames: Mutex<Vec<Vec<u8>>>,
 }
 
-impl crate::bus::spi::SpiSlave for Recorder {
-    fn format(&self) -> crate::bus::spi::Format {
-        crate::bus::spi::Format::DEFAULT
+impl rsemu_bus::spi::SpiSlave for Recorder {
+    fn format(&self) -> rsemu_bus::spi::Format {
+        rsemu_bus::spi::Format::DEFAULT
     }
 
     fn select(&self, selected: bool) {
@@ -82,7 +82,7 @@ fn send_instruction_once_skips_the_opcode_after_the_first_frame() {
     });
     bus.attach(
         ChipSelect(0),
-        Arc::clone(&rec) as Arc<dyn crate::bus::spi::SpiSlave>,
+        Arc::clone(&rec) as Arc<dyn rsemu_bus::spi::SpiSlave>,
     )
     .expect("cs0");
     let qspi = Quadspi::with_bus(Some(bus), ChipSelect(0), WINDOW_BYTES);
@@ -150,7 +150,7 @@ fn a_snapshot_mid_write_round_trips_without_a_part() {
     });
     bus.attach(
         ChipSelect(0),
-        Arc::clone(&rec) as Arc<dyn crate::bus::spi::SpiSlave>,
+        Arc::clone(&rec) as Arc<dyn rsemu_bus::spi::SpiSlave>,
     )
     .expect("cs0");
     let qspi = Quadspi::with_bus(Some(Arc::clone(&bus)), ChipSelect(0), WINDOW_BYTES);
@@ -219,7 +219,7 @@ fn only_a_transactional_link_is_accepted() {
 #[cfg(feature = "dev-flash-spinor")]
 mod flash {
     use super::*;
-    use crate::dev::flash::spinor::SpiNor;
+    use rsemu_dev_storage::flash::spinor::SpiNor;
 
     /// A 1 MiB part.
     const FLASH: u64 = 1 << 20;

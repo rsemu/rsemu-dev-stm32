@@ -20,8 +20,8 @@
 
 use alloc::vec::Vec;
 
-use crate::core::error::{Error, Result};
-use crate::core::state::{Sink, Source};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::state::{Sink, Source};
 
 /// The natural (row-major) index of each zig-zag position (T.81 Figure A.6).
 pub(super) const ZIGZAG: [u8; 64] = [

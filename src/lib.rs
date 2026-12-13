@@ -90,9 +90,65 @@
 //! it says "H7" is the first mistake this peripheral invites. The H7's block
 //! is [`quadspi`], a class of its own.
 //!
-//! `no_std + alloc`, no `unsafe`, no dependencies.
+//! `no_std + alloc`, no `unsafe`.
 //!
-//! [`machines/stm32f407.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/stm32f407.machine
+//! [`machines/stm32f407.machine`]: https://github.com/rsemu/rsemu-dev-stm32/blob/master/machines/stm32f407.machine
+//!
+//! [`adc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/adc/
+//! [`aes`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/aes/
+//! [`crc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/crc/
+//! [`crs`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/crs/
+//! [`cryp`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/cryp/
+//! [`dbgmcu`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dbgmcu/
+//! [`dcmi`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dcmi/
+//! [`devinfo`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/devinfo/
+//! [`dma`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dma/
+//! [`dma2d`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dma2d/
+//! [`dmamux`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dmamux/
+//! [`dsi`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/dsi/
+//! [`exti`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/exti/
+//! [`firewall`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/firewall/
+//! [`flash`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/flash/
+//! [`flash_f0`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/flash_f0/
+//! [`flash_h7`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/flash_h7/
+//! [`fmc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/fmc/
+//! [`gfxmmu`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/gfxmmu/
+//! [`gpdma`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/gpdma/
+//! [`gpio`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/gpio/
+//! [`gpu2d`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/gpu2d/
+//! [`gtzc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/gtzc/
+//! [`hash`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/hash/
+//! [`hsem`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/hsem/
+//! [`icache`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/icache/
+//! [`ipcc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/ipcc/
+//! [`iwdg`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/iwdg/
+//! [`jpeg`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/jpeg/
+//! [`lptim`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/lptim/
+//! [`ltdc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/ltdc/
+//! [`mdma`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/mdma/
+//! [`octospi`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/octospi/
+//! [`octospim`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/octospim/
+//! [`pwr`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/pwr/
+//! [`quadspi`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/quadspi/
+//! [`ramcfg`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/ramcfg/
+//! [`rcc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/rcc/
+//! [`rcc_f0`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/rcc_f0/
+//! [`rng`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/rng/
+//! [`rtc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/rtc/
+//! [`saes`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/saes/
+//! [`sdio`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/sdio/
+//! [`sdmmc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/sdmmc/
+//! [`spi`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/spi/
+//! [`spi_h7`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/spi_h7/
+//! [`sysboot`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/sysboot/
+//! [`syscfg`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/syscfg/
+//! [`tamp`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/tamp/
+//! [`tim`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/tim/
+//! [`tsc`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/tsc/
+//! [`usart`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/usart/
+//! [`usbfs`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/usbfs/
+//! [`wb_cpu2`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/wb_cpu2/
+//! [`wwdg`]: https://docs.rs/rsemu-dev-stm32/latest/rsemu_dev_stm32/wwdg/
 
 #![cfg(any(
     feature = "dev-stm32",
@@ -149,57 +205,6 @@ extern crate alloc;
 
 /// Package version of this crate, for recording the build alongside a snapshot.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-// Path-preserving imports (rsemu docs/split/design.md §1.1). The code here
-// moved out of the rsemu monolith and still names `crate::core::…`,
-// `crate::dev::…` and so on; these resolve those paths to the crates that
-// hold them now. Transitional: the paths can be rewritten to the direct form
-// at leisure.
-#[allow(unused_imports)]
-use rsemu_bus as bus;
-#[allow(unused_imports)]
-use rsemu_core as core;
-#[allow(unused_imports)]
-use rsemu_core::host;
-#[allow(unused_imports)]
-use rsemu_core::machine;
-#[cfg(test)]
-#[allow(unused_imports)]
-use rsemu_ir as ir;
-#[cfg(test)]
-#[allow(unused_imports)]
-use rsemu_jit as jit;
-#[allow(unused_imports)]
-pub(crate) mod cpu {
-    #[cfg(feature = "rsemu-cpu-arm")]
-    pub(crate) use rsemu_cpu_arm as arm;
-    #[cfg(feature = "rsemu-cpu-riscv")]
-    pub(crate) use rsemu_cpu_riscv as riscv;
-}
-#[allow(unused_imports)]
-pub(crate) mod dev {
-    pub(crate) use crate as stm32;
-    pub(crate) use rsemu_core::dev::*;
-    pub(crate) use rsemu_core::dt::fdt;
-    #[cfg(feature = "rsemu-dev-display")]
-    pub(crate) use rsemu_dev_display as display;
-    #[cfg(feature = "rsemu-dev-display")]
-    pub(crate) use rsemu_dev_display::*;
-    #[cfg(feature = "rsemu-dev-periph")]
-    pub(crate) use rsemu_dev_periph as periph;
-    #[cfg(feature = "rsemu-dev-periph")]
-    pub(crate) use rsemu_dev_periph::*;
-    #[cfg(feature = "rsemu-dev-secure")]
-    pub(crate) use rsemu_dev_secure as secure;
-    #[cfg(feature = "rsemu-dev-secure")]
-    pub(crate) use rsemu_dev_secure::*;
-    #[cfg(feature = "rsemu-dev-storage")]
-    pub(crate) use rsemu_dev_storage as storage;
-    #[cfg(feature = "rsemu-dev-storage")]
-    pub(crate) use rsemu_dev_storage::*;
-    #[cfg(feature = "rsemu-dev-usb")]
-    pub(crate) use rsemu_dev_usb as usb;
-}
 
 pub mod gate;
 pub mod master;
@@ -460,13 +465,13 @@ pub use tim::Tim;
 
 use alloc::vec::Vec;
 
-use crate::core::error::Result;
-use crate::machine::validate::ClassSchema;
+use rsemu_core::error::Result;
+use rsemu_core::machine::validate::ClassSchema;
 
 pub mod machines;
 
 /// Register the STM32 family with a
-/// [`Catalog`](crate::machine::Catalog), under the family key `dev-stm32`: its
+/// [`Catalog`](rsemu_core::machine::Catalog), under the family key `dev-stm32`: its
 /// classes, bindings, schemas and snapshot migrations (`docs/split/design.md`
 /// §2.1). A second call is a no-op.
 ///
@@ -476,7 +481,7 @@ pub mod machines;
 // Every component is optional, and a build with none of them still
 // compiles this module.
 #[allow(unused_variables)]
-pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
+pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> {
     c.versioned_family("dev-stm32", crate::VERSION, |c| {
         #[cfg(any(
             feature = "dev-stm32",
@@ -549,7 +554,7 @@ pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
 /// # Errors
 ///
 /// If something already claimed one of the names.
-pub fn register_classes(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register_classes(registry: &mut rsemu_core::Registry) -> Result<()> {
     #[cfg(feature = "dev-stm32")]
     devinfo::register(registry)?;
     #[cfg(feature = "dev-stm32")]
@@ -674,7 +679,7 @@ pub fn register_classes(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If one of the classes is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     #[cfg(feature = "dev-stm32")]
     devinfo::bind(bindings)?;
     #[cfg(feature = "dev-stm32")]

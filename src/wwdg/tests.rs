@@ -1,10 +1,10 @@
 use super::*;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireId, WireIdAllocator, WireSink};
 use alloc::vec::Vec;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireId, WireIdAllocator, WireSink};
 
 /// An F4's: `WDGTB` at bits [8:7].
 fn wwdg() -> Wwdg {

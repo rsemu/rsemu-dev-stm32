@@ -1,7 +1,7 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicBool;
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicBool;
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 fn peek(d: &Lptim, offset: u64) -> u32 {
     let mut word = [0u8; 4];
@@ -335,7 +335,7 @@ fn a_snapshot_round_trips_to_identical_state() {
 
 #[test]
 fn new_refuses_an_unknown_property() {
-    use crate::core::props::Value;
+    use rsemu_core::props::Value;
     assert!(Lptim::new(&Props::new()).is_ok());
     assert!(Lptim::new(&Props::new().with("variant", Value::from("l4"))).is_err());
 }

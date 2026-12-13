@@ -18,10 +18,10 @@ fn a_mode_mask_names_exactly_the_pins_in_that_mode() {
         moder = moder.wrapping_mul(0x9e37_79b9).wrapping_add(0x7f4a_7c15);
     }
 }
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Pull, Wire, WireIdAllocator};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Pull, Wire, WireIdAllocator};
 
 /// A port with every register at zero — the reset state of `GPIOC`
 /// upwards.
@@ -112,13 +112,13 @@ fn moder_decides_which_of_the_three_drives_a_pin() {
 fn a_pin_output_reaches_a_wire() {
     #[derive(Debug, Default)]
     struct Probe {
-        level: crate::core::sync::AtomicU32,
+        level: rsemu_core::sync::AtomicU32,
     }
     impl WireSink for Probe {
         fn set_level(&self, _src: WireId, _line: u32, level: Level) {
             self.level.store(
                 u32::from(level.is_high()),
-                crate::core::sync::Ordering::Relaxed,
+                rsemu_core::sync::Ordering::Relaxed,
             );
         }
     }
@@ -137,7 +137,7 @@ fn a_pin_output_reaches_a_wire() {
         "a port is sixteen pins wide"
     );
 
-    let level = || probe.level.load(crate::core::sync::Ordering::Relaxed);
+    let level = || probe.level.load(rsemu_core::sync::Ordering::Relaxed);
     as_output(&gpio, 13);
     poke(&gpio, 0x18, 1 << 13);
     assert_eq!(level(), 1);
@@ -157,13 +157,13 @@ fn a_pin_output_reaches_a_wire() {
 fn a_pin_held_from_outside_overrules_its_pull_on_the_wire() {
     #[derive(Debug, Default)]
     struct Probe {
-        level: crate::core::sync::AtomicU32,
+        level: rsemu_core::sync::AtomicU32,
     }
     impl WireSink for Probe {
         fn set_level(&self, _src: WireId, _line: u32, level: Level) {
             self.level.store(
                 u32::from(level.is_high()),
-                crate::core::sync::Ordering::Relaxed,
+                rsemu_core::sync::Ordering::Relaxed,
             );
         }
     }
@@ -177,7 +177,7 @@ fn a_pin_held_from_outside_overrules_its_pull_on_the_wire() {
         .sink(Arc::clone(&probe) as Arc<dyn WireSink>, 0)
         .build_shared();
     Device::connect(&gpio, "p11", WireSource::new(wire, id)).expect("a port drives p11");
-    let level = || probe.level.load(crate::core::sync::Ordering::Relaxed);
+    let level = || probe.level.load(rsemu_core::sync::Ordering::Relaxed);
 
     // Input (the reset mode of this fixture), pull-up on pin 11.
     poke(&gpio, 0x00, 0);
@@ -908,27 +908,26 @@ fn a_pin_on_an_ordinary_net_keeps_the_rule_it_always_had() {
 /// `SYSCFG` mux and the EXTI behind it would.
 #[derive(Debug, Default)]
 struct EdgeProbe {
-    level: crate::core::sync::AtomicU32,
-    rises: crate::core::sync::AtomicU32,
+    level: rsemu_core::sync::AtomicU32,
+    rises: rsemu_core::sync::AtomicU32,
 }
 
 impl WireSink for EdgeProbe {
     fn set_level(&self, _src: WireId, _line: u32, level: Level) {
         let high = u32::from(level.is_high());
-        let was = self.level.swap(high, crate::core::sync::Ordering::Relaxed);
+        let was = self.level.swap(high, rsemu_core::sync::Ordering::Relaxed);
         if was == 0 && high == 1 {
-            self.rises
-                .fetch_add(1, crate::core::sync::Ordering::Relaxed);
+            self.rises.fetch_add(1, rsemu_core::sync::Ordering::Relaxed);
         }
     }
 }
 
 impl EdgeProbe {
     fn level(&self) -> u32 {
-        self.level.load(crate::core::sync::Ordering::Relaxed)
+        self.level.load(rsemu_core::sync::Ordering::Relaxed)
     }
     fn rises(&self) -> u32 {
-        self.rises.load(crate::core::sync::Ordering::Relaxed)
+        self.rises.load(rsemu_core::sync::Ordering::Relaxed)
     }
 }
 

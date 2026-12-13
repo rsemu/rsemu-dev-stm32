@@ -7,12 +7,12 @@
 
 use super::*;
 
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicBool;
-use crate::core::wire::{Wire, WireIdAllocator};
 use alloc::vec::Vec;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicBool;
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 /// One calendar second at the reset prescalers: 128 × 256 RTCCLK cycles, which
 /// is exactly one second of a 32.768 kHz LSE.
@@ -1114,7 +1114,7 @@ fn a_snapshot_with_a_wakeup_prescaler_past_its_division_is_refused() {
 
 mod u5_block {
     use super::*;
-    use crate::dev::stm32::rtc::u5::{
+    use crate::rtc::u5::{
         ALRABINR, ALRMAR, ALRMASSR, ALRMSSR_SSCLR, CALR, CR, CR_ALRAFCLR, CR_SSRUIE, DR, ICSR,
         MISR, PRER, PRIVCFGR, SCR, SECCFGR, SHIFTR, SMISR, SR, SSR, TR, TSSSR, WPR, WUTR,
     };

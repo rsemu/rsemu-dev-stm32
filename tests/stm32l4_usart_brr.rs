@@ -20,7 +20,7 @@
 //!   will not be set again until the RXNE bit has been set";
 //! * the run taken in 50 µs slices and the run taken whole reach one state.
 //!
-//! `dev::stm32::usart`'s `Line::hold_back` has the rule and the manual's
+//! `rsemu_dev_stm32::usart`'s `Line::hold_back` has the rule and the manual's
 //! wording it rests on; its unit tests hold the same at the device.
 //!
 //! The firmware is a twelve-instruction interpreter and a script the test
@@ -32,9 +32,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::host::chardev::{CharPort, ports};
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -203,7 +204,7 @@ fn boot(script: &Script, quantum_us: u64) -> (Machine, Arc<CharPort>) {
     options.realize.media.insert("firmware", script.image());
     options.realize.scheduler.quantum = us(quantum_us);
     let registry = catalog::registry().expect("a registry");
-    let m = crate::common::machine::build(entry.name, &source, &registry, &options)
+    let m = rsemu_core::machine::build(entry.name, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let port = ports::open(&options.realize.hosts, "se").expect("USART1 opened it");
     (m, port)

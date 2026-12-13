@@ -6,7 +6,7 @@
 //! (`SR.DRDY`), SPI1 (`SR.TXE`, `SR.BSY`, `SR.RXNE`) and UART4 (`ISR.TC`, then
 //! `ISR.RXNE` until two SysTicks have passed). Each of those registers
 //! answers [`MemOps::steady_read`](rsemu_core::space::MemOps::steady_read),
-//! so the polls are idle loops `core::idle` may skip.
+//! so the polls are idle loops `rsemu_core::idle` may skip.
 //!
 //! Each case runs the same board twice, idle skipping off and on, in step,
 //! a slice of guest time at a time — slices that fall inside scheduling
@@ -34,9 +34,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::ArmV7m;
@@ -184,7 +185,7 @@ fn boot(case: Case, skip: bool, engine: &str) -> Board {
         kept.push(&cpu);
         Ok(cpu)
     });
-    let mut options = crate::common::machine::BuildOptions::new()
+    let mut options = rsemu_core::machine::BuildOptions::new()
         .with_classes(catalog::classes())
         .with_bindings(bindings);
     options
@@ -195,7 +196,7 @@ fn boot(case: Case, skip: bool, engine: &str) -> Board {
     image[MODE..MODE + 4].copy_from_slice(&case.mode.to_le_bytes());
     options.realize.media.insert("firmware", image);
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build("stm32l476", &source(case), &registry, &options)
+    let machine = rsemu_core::machine::build("stm32l476", &source(case), &registry, &options)
         .unwrap_or_else(|e| panic!("{case:?}: the board does not realize: {e}"));
     let mut cpus = captured.all();
     assert_eq!(cpus.len(), 1);
@@ -298,7 +299,7 @@ fn agree(case: Case) -> u64 {
             eprintln!("{case:?} {engine} skip {skip}: {stats:?}");
         }
         // Behind the firewall's filter too: the filter publishes the ranges
-        // it lets through untouched (`core::space::passage`), so the code
+        // it lets through untouched (`rsemu_core::space::passage`), so the code
         // pages outside its segments are plain memory to the fetch cache and
         // the engine admits blocks there as it does on the memory map.
         assert!(

@@ -3,14 +3,14 @@ use super::*;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::bus::swi::SwiSlave;
-use crate::core::clock::GlobalTime;
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicU32, Ordering};
-use crate::core::wire::{Level, Wire, WireId, WireIdAllocator, WireSink};
-use crate::host::chardev::CharPort;
+use rsemu_bus::swi::SwiSlave;
+use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::CharPort;
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicU32, Ordering};
+use rsemu_core::wire::{Level, Wire, WireId, WireIdAllocator, WireSink};
 
 /// Where each register is, in the variant under test.
 struct Map {
@@ -1674,7 +1674,7 @@ fn a_v2_snapshot_upgrades_to_v4() {
 
 #[test]
 fn a_link_carries_the_bytes_in_flight_to_it_in_its_snapshot() {
-    use crate::bus::uart::{Side, UartLink};
+    use rsemu_bus::uart::{Side, UartLink};
     let link = Arc::new(UartLink::new());
     let usart = Usart::on_link(link.end(Side::A), "link:t".to_string(), Variant::F4, false);
     link.end(Side::B).write(b"hi");
@@ -1818,7 +1818,7 @@ fn swi_listen(usart: &Usart) -> Vec<u8> {
 fn on_the_wire(bytes: &[u8]) -> Vec<u8> {
     bytes
         .iter()
-        .flat_map(|&byte| crate::bus::swi::tokens_of(byte).map(|token| token.0))
+        .flat_map(|&byte| rsemu_bus::swi::tokens_of(byte).map(|token| token.0))
         .collect()
 }
 
@@ -1996,7 +1996,7 @@ fn a_property_set_for_a_single_wire_is_checked() {
 #[cfg(feature = "dev-atecc")]
 #[test]
 fn a_guest_wakes_an_atecc_over_a_half_duplex_usart_and_reads_its_answers() {
-    use crate::dev::atmel::atecc::{self, Atecc, OP_INFO, OP_RANDOM, WAKE_TOKEN};
+    use rsemu_dev_secure::atmel::atecc::{self, Atecc, OP_INFO, OP_RANDOM, WAKE_TOKEN};
     let props = Props::new()
         .with("watchdog-ticks", 0u64)
         .with("interface", "swi");
@@ -2029,7 +2029,7 @@ fn a_guest_wakes_an_atecc_over_a_half_duplex_usart_and_reads_its_answers() {
     let link = SwiLink::new();
     link.attach(twin.swi()).unwrap();
     link.send(Token::WAKE);
-    link.flag(crate::bus::swi::Flag::TRANSMIT);
+    link.flag(rsemu_bus::swi::Flag::TRANSMIT);
     assert_eq!(link.read_group(), Some(WAKE_TOKEN.to_vec()));
 
     for packet in [
@@ -2044,10 +2044,10 @@ fn a_guest_wakes_an_atecc_over_a_half_duplex_usart_and_reads_its_answers() {
         assert_eq!(swi_send(&usart, &flag), flag);
         let over_usart = decoded(&swi_listen(&usart));
 
-        link.flag(crate::bus::swi::Flag::COMMAND);
+        link.flag(rsemu_bus::swi::Flag::COMMAND);
         link.write_group(&packet);
         twin.advance_to(twin.ticks() + 1_000_000);
-        link.flag(crate::bus::swi::Flag::TRANSMIT);
+        link.flag(rsemu_bus::swi::Flag::TRANSMIT);
         let direct = link.read_group().expect("the twin answered");
         assert_eq!(over_usart, direct);
         assert_eq!(usize::from(over_usart[0]), over_usart.len());

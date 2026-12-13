@@ -47,7 +47,7 @@
 //! are correct for both generations; what forks is how a frame is *fetched*
 //! and *deposited*, which is a dozen lines at each end. A second class would
 //! have been a second copy of the engine, kept in step by hand — the exact
-//! drift [`crate::bus::spi`] exists to prevent between its own two links.
+//! drift [`rsemu_bus::spi`] exists to prevent between its own two links.
 //!
 //! **Neither half silently half-works as the other**, which is the thing a
 //! `variant` has to get right, and it gets it right by being faithful rather
@@ -194,7 +194,7 @@
 //! # Both link models, as the fabric demands
 //!
 //! `link` is required and has no default, exactly as
-//! [`crate::bus::spi::controller`]'s is and for the reason
+//! [`rsemu_bus::spi::controller`]'s is and for the reason
 //! `docs/buses/low-speed.md` gives. A frame costs `bits × 2^(BR+1)` ticks of
 //! this peripheral's clock domain either way — §28.5.1's baud-rate divisor is
 //! `2^(BR+1)`, so one bit is one `SCK` period is `2^(BR+1)` ticks of `PCLK` —
@@ -215,7 +215,7 @@
 //! **NSS is split into two pins**, `nss` (out) and `nss-in` (in). The real part
 //! has one bidirectional pin; an rsemu wire has fixed drivers and cannot be
 //! tri-stated, which is the same split
-//! [`crate::dev::sitronix`] makes for the ST7272A's `SDA`.
+//! [`rsemu_dev_display::sitronix`] makes for the ST7272A's `SDA`.
 //!
 //! # The clock gate
 //!
@@ -294,7 +294,7 @@
 //! request (`TXDMAEN`, `RXDMAEN`), or a part on the link that something
 //! other than this block can look at — a panel the host draws, a part with a
 //! timer of its own (`SpiSlave::seen_only_through_master`, and
-//! [`crate::bus::spi`], *Frame-level delivery*). With none of those — a
+//! [`rsemu_bus::spi`], *Frame-level delivery*). With none of those — a
 //! wired master whose nets carry nothing or only parts that say nobody else
 //! sees them, frames delivered whole, no other runnable on the crystal,
 //! every interrupt and DMA enable clear — a frame's end is only where a read
@@ -332,7 +332,7 @@
 //! master with `CPHA = 0`, and what it does is drop NSS for one clock period
 //! *between* frames — which every part in this tree would read as the end of a
 //! command, since a serial flash commits on the rising edge of its chip select
-//! (`crate::dev::flash::spinor`). A driver sets `NSSP` for a
+//! (`rsemu_dev_storage::flash::spinor`). A driver sets `NSSP` for a
 //! one-frame-per-select protocol and there is no such part here yet; a pulse
 //! implemented against parts that would mis-commit on it would be a worse model
 //! than an honest register, so it is an honest register.
@@ -350,8 +350,8 @@
 //!
 //! No emulator source of any licence was consulted (`ROADMAP.md` §1).
 //!
-//! [`machines/spi-flash.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/spi-flash.machine
-//! [`machines/spi-panel.machine`]: https://github.com/rsemu/rsemu/blob/master/machines/spi-panel.machine
+//! [`machines/spi-flash.machine`]: https://github.com/rsemu/rsemu-dev-stm32/blob/master/machines/spi-flash.machine
+//! [`machines/spi-panel.machine`]: https://github.com/rsemu/rsemu-dev-display/blob/master/machines/spi-panel.machine
 
 use ::core::fmt;
 use alloc::boxed::Box;
@@ -359,22 +359,22 @@ use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
-use crate::bus::spi::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, Link, MAX_CHIP_SELECTS, MasterNets, Mode, SlavePins, SpiBus,
     SpiSlave, SpiUpstream, buses, frame_end_heard, frame_peers, pin as slave_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "stm32.spi";
@@ -1144,7 +1144,7 @@ pub struct Stm32Spi {
     pins: Arc<SlavePins>,
     region: RegionRef,
     /// The MISO and NSS input pins, kept alive here because a net refers to
-    /// its sinks weakly (`core::device`, §4.3's weak edge).
+    /// its sinks weakly (`rsemu_core::device`, §4.3's weak edge).
     ///
     /// Here and not in [`Shared`]: a pin holds `Shared`, so keeping it there
     /// would be a cycle that no drop of the device could reach.
@@ -1168,9 +1168,9 @@ struct DmaPins {
     /// The controllers on each line that serve it on demand
     /// ([`Shared::claim_on_demand`]). Wiring, never saved.
     #[cfg(feature = "dev-stm32-dma")]
-    rx_demand: Vec<crate::dev::stm32::dma::OnDemand>,
+    rx_demand: Vec<crate::dma::OnDemand>,
     #[cfg(feature = "dev-stm32-dma")]
-    tx_demand: Vec<crate::dev::stm32::dma::OnDemand>,
+    tx_demand: Vec<crate::dma::OnDemand>,
 }
 
 /// Everything both halves of the device reach.
@@ -1201,7 +1201,7 @@ struct Shared {
     quiet: AtomicBool,
     /// Whether anything on the link hears a frame's end: a part a wired
     /// frame reaches that something besides this block can look at
-    /// ([`Shared::decide`]'s peers, `bus::spi::frame_end_heard`), any
+    /// ([`Shared::decide`]'s peers, `rsemu_bus::spi::frame_end_heard`), any
     /// transactional link, or a wired one whose edges are delivered one by
     /// one. Derived, decided with `delivery`.
     listened: AtomicBool,
@@ -1630,7 +1630,7 @@ impl Shared {
                 let pins = self.pins.lock();
                 (pins.sck.clone(), pins.mosi.clone(), pins.nss.clone())
             };
-            let outputs: Vec<&crate::core::wire::Wire> = [&sck, &mosi, &nss]
+            let outputs: Vec<&rsemu_core::wire::Wire> = [&sck, &mosi, &nss]
                 .into_iter()
                 .filter_map(|port| port.as_ref().map(|p| &**p.wire()))
                 .collect();
@@ -1885,7 +1885,7 @@ impl Shared {
     /// catch-up lands where the catch-up stands ([`Shared::sync`]).
     #[cfg(feature = "dev-stm32-dma")]
     fn claim_on_demand(&self) {
-        use crate::dev::stm32::dma::RequestPin;
+        use crate::dma::RequestPin;
         let claim = |port: &Option<WireSource>| {
             let mut out = Vec::new();
             if let Some(port) = port {
@@ -1901,7 +1901,7 @@ impl Shared {
                     #[cfg(feature = "dev-stm32-dmamux")]
                     if let Some(pin) = sink
                         .as_any()
-                        .and_then(|a| a.downcast_ref::<crate::dev::stm32::dmamux::InputPin>())
+                        .and_then(|a| a.downcast_ref::<crate::dmamux::InputPin>())
                         && let Some(handle) = pin.serve_on_demand(id)
                     {
                         out.push(handle);
@@ -2151,7 +2151,7 @@ impl Shared {
     ///
     /// Runs with **no lock held across an outward call**: each step decides
     /// what to do under the state lock, releases it, then drives the wire or
-    /// reaches the slave (`core::device`, the re-entrancy contract).
+    /// reaches the slave (`rsemu_core::device`, the re-entrancy contract).
     fn advance_to(&self, target: u64) {
         self.decide();
         let outer = !self.advancing.swap(true, Ordering::Relaxed);
@@ -2863,7 +2863,7 @@ impl MemOps for RegisterBlock {
     }
 
     /// Every register but `DR`, and `SR` while its read would clear nothing:
-    /// a driver polling `TXE` or `BSY` is a loop `core::idle` may skip (#87).
+    /// a driver polling `TXE` or `BSY` is a loop `rsemu_core::idle` may skip (#87).
     ///
     /// What `SR` says moves at a frame's end, which is this peripheral's own
     /// event ([`Device::next_event_tick`]) and so bounds any skip, at a
@@ -3434,7 +3434,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -3443,7 +3443,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Stm32Spi::new(props)?)))
 }
 

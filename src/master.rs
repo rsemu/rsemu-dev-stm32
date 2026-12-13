@@ -28,9 +28,9 @@
 //! Always compiled with the STM32 module, because both sides of the contract
 //! — a master class and `st.gtzc` — are separately feature-gated.
 
-use crate::core::device::ExportId;
-use crate::core::space::MemAttrs;
-use crate::core::sync::{AtomicBool, Ordering};
+use rsemu_core::device::ExportId;
+use rsemu_core::space::MemAttrs;
+use rsemu_core::sync::{AtomicBool, Ordering};
 
 /// The export a TrustZone-unaware master publishes its [`MasterAttrs`] under.
 pub const TZSC_MASTER: ExportId = ExportId(0x5300);

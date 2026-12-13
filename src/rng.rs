@@ -10,7 +10,7 @@
 //! Not from the host. `ROADMAP.md` §0 says a machine run twice produces a
 //! bit-identical state hash, and reading a host entropy source would be a
 //! wall-clock read by another name. So the stream is
-//! [`core::rand::Stream`](crate::core::rand::Stream) — a seeded SplitMix64,
+//! [`rsemu_core::rand::Stream`] — a seeded SplitMix64,
 //! shared with `virtio-rng` rather than written out twice — started from
 //! [`derive_seed`] of the board's `seed` property and **this instance's path**.
 //!
@@ -18,7 +18,7 @@
 //! plainly, because the next two crypto peripherals will copy it:
 //!
 //! * A seed is not an input *arriving* at an instant, so it is not something
-//!   [`core::record`](crate::core::record) can log. That module's own table
+//!   [`rsemu_core::record`] can log. That module's own table
 //!   files guest-visible randomness under *already deterministic*, not under
 //!   an unsealed door. A seed is part of the machine's **initial state**, and
 //!   initial state is written in the machine description.
@@ -94,7 +94,7 @@
 //! (`clock = hse * 6`, the F4's 48 MHz PLL48CLK) and the tick count is then a
 //! real duration rather than a number of scheduler rounds.
 //!
-//! The block is [lazily advanced](crate::core::sched): it registers no event
+//! The block is [lazily advanced](rsemu_core::sched): it registers no event
 //! loop, and the scheduler catches it up before the guest's poll of `SR` is
 //! answered. Nothing here sleeps and nothing reads the host clock.
 //!
@@ -113,7 +113,7 @@
 //! which a firmware drawing a megabyte by polling `DRDY` paid a quarter of a
 //! million times.
 //!
-//! The other observer is [`core::idle`](crate::core::idle). A poll of `SR` is
+//! The other observer is [`rsemu_core::idle`]. A poll of `SR` is
 //! steady ([`MemOps::steady_read`]), and a skip of it is exact only if it
 //! stops short of the tick `DRDY` sets. So the word's instant is still
 //! published, as the tick a read's answer next changes
@@ -188,8 +188,8 @@
 //! the board file and not here. No emulator source of any licence was
 //! consulted (`ROADMAP.md` §1).
 //!
-//! [`derive_seed`]: crate::core::rand::derive_seed
-//! [`RealizeCtx::path`]: crate::core::device::RealizeCtx::path
+//! [`derive_seed`]: rsemu_core::rand::derive_seed
+//! [`RealizeCtx::path`]: rsemu_core::device::RealizeCtx::path
 
 use ::core::fmt;
 use alloc::boxed::Box;
@@ -197,22 +197,22 @@ use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
 
-use crate::core::device::{
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
 };
-use crate::core::entropy::EntropyMeter;
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::rand::{Stream, derive_seed};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::entropy::EntropyMeter;
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::rand::{Stream, derive_seed};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.rng";
@@ -410,7 +410,7 @@ struct Registers {
     lazy: LazyLink,
     /// [`State::tick`], republished on every change: the scheduler asks
     /// [`Device::current_tick`] with its slot held at
-    /// [`LockRank::LEAF`](crate::core::sync::LockRank::LEAF), so that call may
+    /// [`LockRank::LEAF`](rsemu_core::sync::LockRank::LEAF), so that call may
     /// not take a lock.
     tick: AtomicU64,
     /// The absolute tick of the next word, or [`u64::MAX`] for none —
@@ -824,7 +824,7 @@ impl MemOps for Registers {
     }
 
     /// Every register but `DR`: a driver polling `SR.DRDY` is a loop
-    /// `core::idle` may skip (#87).
+    /// `rsemu_core::idle` may skip (#87).
     ///
     /// No read of `CR`, `SR`, `NSCR` or `HTCR` has a side effect, and what
     /// they say moves only through a write on the bus or at this block's own
@@ -1234,7 +1234,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1243,7 +1243,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Rng::new(props)?)))
 }
 

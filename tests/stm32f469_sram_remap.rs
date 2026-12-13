@@ -22,7 +22,7 @@
 //! is the oracle (`ROADMAP.md` §0): the whole machine's state hash and what
 //! the routine stored are compared after every slice. A translated core is
 //! then held to having run the routine in blocks — the alias is plain SRAM
-//! behind a decoder that says so (`core::space`'s `passage`), so nothing
+//! behind a decoder that says so (`rsemu_core::space`'s `passage`), so nothing
 //! about it is the interpreter's alone.
 //!
 //! The listing (GNU as, `-mcpu=cortex-m4 -mthumb`, linked at zero):
@@ -66,9 +66,10 @@ mod common;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::ArmV7m;
@@ -155,7 +156,7 @@ fn boot(engine: &str, firmware: Vec<u8>, qspi: Option<Vec<u8>>) -> Board {
         kept.push(&cpu);
         Ok(cpu)
     });
-    let mut options = crate::common::machine::BuildOptions::new()
+    let mut options = rsemu_core::machine::BuildOptions::new()
         .with_classes(catalog::classes())
         .with_bindings(bindings);
     options
@@ -168,7 +169,7 @@ fn boot(engine: &str, firmware: Vec<u8>, qspi: Option<Vec<u8>>) -> Board {
     }
     let entry = catalog::machine(BOARD).expect("this build ships the board");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let mut cpus = captured.all();
     assert_eq!(cpus.len(), 1);
@@ -244,7 +245,7 @@ fn code_through_the_sram_alias_is_the_interpreters_on_every_engine() {
             eprintln!("{engine}: {stats:?}");
         }
         // Blocks through the alias: it is plain SRAM behind a decoder that
-        // says so (`core::space`'s `passage`).
+        // says so (`rsemu_core::space`'s `passage`).
         assert!(
             stats.retired > 20 * stats.interpreted,
             "{engine} ran the routine at zero on the interpreter: {stats:?}"

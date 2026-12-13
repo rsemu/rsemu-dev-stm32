@@ -4,7 +4,7 @@
 //! `link = "wired"` drives `SCK`, `MOSI` and the chip selects as real wires.
 //! Driven one scheduler event per edge, an eight-bit frame is sixteen
 //! wake-ups; when every party on the nets is an SPI part that only cares in
-//! what order the levels came (`bus::spi`, *Frame-level delivery*), the
+//! what order the levels came (`rsemu_bus::spi`, *Frame-level delivery*), the
 //! peripheral publishes the frame's end as its one event and drives the edges
 //! whenever it is caught up. This file holds the claim that the two are the
 //! same thing to everything on the board.
@@ -74,9 +74,10 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Captured;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_cpu_arm::v7m::ArmV7m;
@@ -415,7 +416,7 @@ fn boot(image: &[u8], routed: bool, delivery: Delivery) -> Board {
     });
     options.realize.media.insert("firmware", image.to_vec());
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(BOARD, &source(routed), &registry, &options)
+    let machine = rsemu_core::machine::build(BOARD, &source(routed), &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"));
     let cpu = cores.all().pop().expect("one core");
     Board {
@@ -490,7 +491,7 @@ struct MachineState {
 }
 
 /// Where the round-robin cursor sits in the `/sched` chunk:
-/// `machine::save_sched` writes the instant (16 bytes), the event sequence
+/// `rsemu_core::machine::machine::save_sched` writes the instant (16 bytes), the event sequence
 /// counter (8), then the cursor (8).
 const CURSOR_AT: std::ops::Range<usize> = 24..32;
 
@@ -967,7 +968,7 @@ fn a_whole_panel_frame_by_dma_is_the_same_frame_by_frame() {
     s.write(GPIOA_BSRR, DC).write(GPIOA_BSRR, CS << 16);
     panel_dma(&mut s, FRAME_BYTES as u32);
     // Polled the way a driver waits for its transfer: a loop on `ISR` that
-    // `core::idle` may skip, bounded by the SPI's frame ends.
+    // `rsemu_core::idle` may skip, bounded by the SPI's frame ends.
     s.until_set(DMA1_ISR, TCIF3)
         .until_clear(SPI1 + SR, BSY)
         .write(GPIOA_BSRR, CS)

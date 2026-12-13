@@ -176,7 +176,7 @@
 //! The firewall watches the *instruction address bus*: it has to see every
 //! fetch, not only the ones that land in a protected segment, because "the
 //! processor left the code segment" is a fetch **outside** it. Nothing in
-//! `core::space` reports an access to a device that is not the target of it,
+//! `rsemu_core::space` reports an access to a device that is not the target of it,
 //! so the model is a filter: the object declares the real memory map with
 //! `space = mem`, publishes a `bus` region covering the processor's whole
 //! address range, and the board gives the processor a space containing only
@@ -263,7 +263,7 @@
 //! state — a register write, `FWDIS`, the gate, open and closed, a reset, a
 //! snapshot load — before the access that made the change returns, and a
 //! change bumps the generation of the spaces the filter is mapped in. That
-//! is the contract `core::space` states for a filter; it is derived state,
+//! is the contract `rsemu_core::space` states for a filter; it is derived state,
 //! and never serialized.
 //!
 //! # What is not modelled
@@ -295,22 +295,22 @@ use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::BusError;
-use crate::core::error::{Error, Result};
-use crate::core::idle::StoreKind;
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::BusError;
+use rsemu_core::error::{Error, Result};
+use rsemu_core::idle::StoreKind;
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::realize::BindCtx;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{
     AccessConstraints, AddressSpace, Clear, MemAttrs, MemOps, MemResult, Perms, Region, RegionRef,
     Transparency,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::machine::Instance;
-use crate::machine::realize::BindCtx;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU8, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.firewall";
@@ -1074,7 +1074,7 @@ impl Shared {
     ///
     /// **A gate word is never a steady fetch**, though in two states it would
     /// pass unchanged (open, and with the sequence armed on it). This is what
-    /// `MemOps::steady_fetch` asks for: `core::idle` checks a kept
+    /// `MemOps::steady_fetch` asks for: `rsemu_core::idle` checks a kept
     /// confirmation's head fetch again and no other, so any change of state
     /// between two visits to a loop has to show there. It does, given this:
     ///
@@ -1355,7 +1355,7 @@ impl MemOps for Filter {
         }))
     }
 
-    // The three idle-tracking questions (`core::idle`) are each two: whether
+    // The three idle-tracking questions (`rsemu_core::idle`) are each two: whether
     // the firewall lets the access through with no effect of its own
     // (`Shared::passes`), and whether the memory behind it answers as the
     // question requires. Without them every load and every fetch through the
@@ -1866,7 +1866,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1875,7 +1875,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Firewall::new(props)?)))
 }
 

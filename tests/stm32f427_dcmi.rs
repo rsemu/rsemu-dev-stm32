@@ -25,10 +25,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::Machine;
 use rsemu_core::record::{InputLog, Recorder};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -378,7 +379,7 @@ fn boot(recorder: &Arc<Recorder>) -> (Machine, Arc<Scene>) {
         .params
         .push((String::from("i2clink"), String::from("transactional")));
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build("stm32f427-camera", &board(), &registry, &options)
+    let mut m = rsemu_core::machine::build("stm32f427-camera", &board(), &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"));
     m.set_recorder(Arc::clone(recorder))
         .expect("the board runs deterministically");

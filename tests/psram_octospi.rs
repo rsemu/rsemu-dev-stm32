@@ -14,7 +14,7 @@
 //! 5. and finally turns on `CR.TCEN` with a tiny `LPTR` and checks that a store
 //!    long enough to hold the chip select past it sets `SR.TOF`.
 //!
-//! Every one of those accesses is a real frame clocked down `bus::spi` to a
+//! Every one of those accesses is a real frame clocked down `rsemu_bus::spi` to a
 //! real `psram.qspi`. Nothing copies the bytes anywhere: after step 1 the only
 //! place they exist is the part's own array, and step 4 proves the two widths
 //! are reading and writing the same array rather than two shadows of it.
@@ -26,8 +26,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 
 // ---------------------------------------------------------------------------
@@ -235,7 +236,7 @@ fn boot() -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware());
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build("psram-demo", BOARD, &registry, &options).expect("it realizes")
+    rsemu_core::machine::build("psram-demo", BOARD, &registry, &options).expect("it realizes")
 }
 
 /// Read a word of the machine's address space, as a debugger would.

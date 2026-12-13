@@ -1,7 +1,7 @@
 # STM32WB55 / STM32WB35 — the `stm32wb55` and `stm32wb35` machines
 
 Consumed by: `machines/stm32wb55.machine`, `machines/stm32wb35.machine`,
-`scripts/gen-stm32wb-machines.py`, `src/dev/stm32/`, `src/cpu/arm/v7m`.
+`scripts/gen-stm32wb-machines.py`, `src/`, `rsemu-cpu-arm/src/v7m`.
 
 Two real parts, one reference manual. The **STM32WB55RGV6** is the
 microcontroller on ST's NUCLEO-WB55RG (the P-NUCLEO-WB55 pack): a Cortex-M4F

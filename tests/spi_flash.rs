@@ -9,7 +9,7 @@
 //!    indirect-write mode, one `DR` byte at a time,
 //! 3. puts the OCTOSPI into memory-mapped mode and **jumps into the window**,
 //! 4. and the payload runs — every instruction of it fetched back out of the
-//!    flash as an `0Bh` frame clocked down `bus::spi`.
+//!    flash as an `0Bh` frame clocked down `rsemu_bus::spi`.
 //!
 //! The sentinel in RAM can only appear if all four of those happened. Nothing
 //! copies the payload anywhere: the only place those bytes exist after step 2
@@ -22,8 +22,9 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_dev_stm32::demo::{PAYLOAD_BYTES, RAM, SENTINEL, SPI_FLASH_DEMO, WINDOW, payload};
 
@@ -33,8 +34,7 @@ fn boot() -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", SPI_FLASH_DEMO);
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
-        .expect("it realizes")
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options).expect("it realizes")
 }
 
 /// Read `len` bytes of the machine's address space, as a debugger would.
@@ -123,7 +123,7 @@ fn the_mapping_refuses_a_write_because_the_decode_says_read_only() {
     let mut machine = boot();
     run_until_sentinel(&mut machine);
     // `perms = "r-x"` in the machine file. The `w` is genuinely enforced by
-    // `core::space`, unlike the `x`, which is carried and not yet checked.
+    // `rsemu_core::space`, unlike the `x`, which is carried and not yet checked.
     let space = machine.space("mem").expect("one space");
     assert!(
         space

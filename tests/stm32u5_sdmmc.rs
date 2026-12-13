@@ -22,8 +22,9 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::props::{Props, Value};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -106,7 +107,7 @@ fn build(board: &str) -> (Machine, Arc<SdCard>) {
         .insert(Arc::clone(&card))
         .expect("an empty slot");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     (machine, card)
 }

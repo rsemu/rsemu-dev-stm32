@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 /// A peripheral that records what it is sent and answers every read with
 /// `40h 41h 42h …`, cut to the size asked.

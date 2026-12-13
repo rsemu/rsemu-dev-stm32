@@ -8,9 +8,10 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -35,7 +36,7 @@ fn boot(name: &str) -> Machine {
     image[0x100..0x102].copy_from_slice(&0xe7feu16.to_le_bytes());
     options.realize.media.insert("firmware", image);
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build(name, &source, &registry, &options)
+    let mut m = rsemu_core::machine::build(name, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{name} with a camera does not realize: {e}"));
     m.reset(ResetKind::Cold);
     m

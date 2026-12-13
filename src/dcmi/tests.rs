@@ -7,11 +7,11 @@ use super::*;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicU32;
-use crate::core::wire::{Wire, WireSink};
-use crate::dev::camera::dvp::{CameraSensor, DvpTiming};
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicU32;
+use rsemu_core::wire::{Wire, WireSink};
+use rsemu_dev_periph::camera::dvp::{CameraSensor, DvpTiming};
 
 /// A sensor that sends what it is told to.
 #[derive(Debug, Default)]
@@ -393,11 +393,11 @@ fn a_snapshot_mid_capture_round_trips_and_goes_on_the_same() {
 mod with_dma2 {
     use super::*;
 
-    use crate::core::space::{
+    use crate::dma::{Dma, Variant as DmaVariant};
+    use rsemu_core::space::{
         AddressSpace, RamStore, Region as MemRegion, RequesterId, UnassignedPolicy,
     };
-    use crate::core::wire::WireIdAllocator;
-    use crate::dev::stm32::dma::{Dma, Variant as DmaVariant};
+    use rsemu_core::wire::WireIdAllocator;
 
     const RAM_BASE: u64 = 0x2000_0000;
     const DCMI_BASE: u64 = 0x5005_0000;

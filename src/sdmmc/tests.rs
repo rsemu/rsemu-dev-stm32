@@ -7,11 +7,11 @@ use ::core::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use crate::core::space::{Region, RegionKind, UnassignedPolicy};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireId, WireIdAllocator, WireSink};
-use crate::dev::sd::card::{BLOCK, Identity, IdentityText, Phase};
-use crate::dev::sd::{BusMode, SdCard};
+use rsemu_core::space::{Region, RegionKind, UnassignedPolicy};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireId, WireIdAllocator, WireSink};
+use rsemu_dev_storage::sd::card::{BLOCK, Identity, IdentityText, Phase};
+use rsemu_dev_storage::sd::{BusMode, SdCard};
 
 /// Where guest RAM sits in the test board's address space.
 const RAM_BASE: u64 = 0x2000_0000;
@@ -55,7 +55,7 @@ fn rig_with(card: Option<Arc<SdCard>>) -> Rig {
     }
     let dev = Sdmmc::with_slot(Arc::clone(&slot), "sd0".to_string());
     let space = Arc::new(AddressSpace::new("mem", 32).with_unassigned(UnassignedPolicy::FAULT));
-    let ram = Arc::new(crate::core::space::RamStore::new(RAM_BYTES));
+    let ram = Arc::new(rsemu_core::space::RamStore::new(RAM_BYTES));
     space
         .topology()
         .map(Arc::new(Region::ram("ram", ram)), RAM_BASE)
@@ -1327,7 +1327,7 @@ fn rig_u5() -> Rig {
     slot.insert(Arc::clone(&card)).expect("an empty socket");
     let dev = Sdmmc::with_variant(slot, "sd0".to_string(), Variant::U5);
     let space = Arc::new(AddressSpace::new("mem", 32).with_unassigned(UnassignedPolicy::FAULT));
-    let ram = Arc::new(crate::core::space::RamStore::new(RAM_BYTES));
+    let ram = Arc::new(rsemu_core::space::RamStore::new(RAM_BYTES));
     space
         .topology()
         .map(Arc::new(Region::ram("ram", ram)), RAM_BASE)
@@ -1490,12 +1490,12 @@ fn a_u5_snapshot_carries_the_linked_list_registers() {
 
 #[test]
 fn the_variant_is_a_property() {
-    let props = Props::new().with("variant", crate::core::props::Value::from("u5"));
+    let props = Props::new().with("variant", rsemu_core::props::Value::from("u5"));
     assert_eq!(
         Sdmmc::new(&props).expect("a U5 SDMMC").variant(),
         Variant::U5
     );
-    let props = Props::new().with("variant", crate::core::props::Value::from("f4"));
+    let props = Props::new().with("variant", rsemu_core::props::Value::from("f4"));
     assert!(Sdmmc::new(&props).is_err());
     assert_eq!(
         Sdmmc::new(&Props::new()).expect("an H7").variant(),
@@ -1521,7 +1521,7 @@ fn clocked_rig_of(variant: Variant) -> Rig {
     slot.insert(Arc::clone(&card)).expect("an empty socket");
     let dev = Sdmmc::with_variant_clocked(slot, "sd0".to_string(), variant, true);
     let space = Arc::new(AddressSpace::new("mem", 32).with_unassigned(UnassignedPolicy::FAULT));
-    let ram = Arc::new(crate::core::space::RamStore::new(RAM_BYTES));
+    let ram = Arc::new(rsemu_core::space::RamStore::new(RAM_BYTES));
     space
         .topology()
         .map(Arc::new(Region::ram("ram", ram)), RAM_BASE)

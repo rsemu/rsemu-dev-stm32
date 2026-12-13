@@ -31,9 +31,10 @@
 
 mod common;
 
-use crate::common::machine::machine::DeviceEntry;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::{GlobalTime, Rational};
+use rsemu_core::machine::Machine;
+use rsemu_core::machine::machine::DeviceEntry;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -138,7 +139,7 @@ fn boot() -> Machine {
     }
     options.realize.media.insert("firmware", FIRMWARE.to_vec());
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(BOARD, &source, &registry, &options)
+    rsemu_core::machine::build(BOARD, &source, &registry, &options)
         .unwrap_or_else(|e| panic!("{BOARD} does not realize: {e}"))
 }
 

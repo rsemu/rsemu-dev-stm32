@@ -28,8 +28,9 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::props::{Props, Value};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -112,7 +113,7 @@ fn build(board: &str, program: &[u8], engine: &str, skip: bool) -> (Machine, Arc
         cpu.set_idle_skip(skip);
         Ok(cpu)
     });
-    let mut options = crate::common::machine::BuildOptions::new()
+    let mut options = rsemu_core::machine::BuildOptions::new()
         .with_classes(catalog::classes())
         .with_bindings(bindings);
     options
@@ -133,7 +134,7 @@ fn build(board: &str, program: &[u8], engine: &str, skip: bool) -> (Machine, Arc
         .insert(Arc::clone(&card))
         .expect("an empty slot");
     let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
     (machine, card)
 }

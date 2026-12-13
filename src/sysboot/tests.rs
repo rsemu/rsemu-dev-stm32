@@ -7,12 +7,12 @@
 
 use super::*;
 
-use crate::core::props::Value;
-use crate::core::space::{AccessPurpose, RamStore, UnassignedPolicy};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::value::Width;
-use crate::core::wire::{Wire, WireIdAllocator};
-use crate::dev::stm32::flash::Flash;
+use crate::flash::Flash;
+use rsemu_core::props::Value;
+use rsemu_core::space::{AccessPurpose, RamStore, UnassignedPolicy};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::value::Width;
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 const SIZE: u64 = 32 * 1024;
 

@@ -51,9 +51,9 @@
 //!    not merely permit it.
 //! 3. **Two overlapping mappings**: a [`RamStore`]-backed region that answers
 //!    reads and fetches, and an I/O region at the same address that answers
-//!    writes. This is a shape `core::space` already has a name for — the
+//!    writes. This is a shape `rsemu_core::space` already has a name for — the
 //!    *directed split* the flattener resolves with
-//!    [`FlatEntry::write_to`](crate::core::space::FlatEntry::write_to), which
+//!    [`FlatEntry::write_to`](rsemu_core::space::FlatEntry::write_to), which
 //!    carries the write winner when it is not the read winner — and it was
 //!    built for a Master System cartridge that reads a ROM bank and writes the
 //!    RAM behind it. A flash array is the same board one layer in.
@@ -71,7 +71,7 @@
 //! than storing through the AHB. `Program` publishes that door, and the
 //! sectors behind it, through [`MemOps::flash_layout`] — which is what lets the
 //! gdbstub declare the array `flash` in `qXfer:memory-map:read` and serve
-//! `vFlashErase`/`vFlashWrite`/`vFlashDone` for it without `core::space` having
+//! `vFlashErase`/`vFlashWrite`/`vFlashDone` for it without `rsemu_core::space` having
 //! to relax anything (`src/host/gdb/target.rs`).
 //!
 //! The two children live inside **one** container region, published as
@@ -97,10 +97,10 @@
 //! the access arrived on** — `SR.RDERR` is "set by hardware when an address to
 //! be read through the D-bus belongs to a read protected area" (§3.7.5) — and
 //! **not** by where the program counter is. That is the distinction
-//! [`core::space`](crate::core::space) already carries: [`MemAttrs::purpose`]
-//! is [`AccessPurpose::FETCH`](crate::core::space::AccessPurpose::FETCH) for
+//! [`rsemu_core::space`] already carries: [`MemAttrs::purpose`]
+//! is [`AccessPurpose::FETCH`](rsemu_core::space::AccessPurpose::FETCH) for
 //! the I-code fetch a Cortex-M makes and
-//! [`DATA`](crate::core::space::AccessPurpose::DATA) for everything else, so
+//! [`DATA`](rsemu_core::space::AccessPurpose::DATA) for everything else, so
 //! the whole `PCROP` read check is `attrs.is_fetch()` and no PC anywhere.
 //!
 //! **A literal pool is therefore refused, and that is the hardware.**
@@ -116,7 +116,7 @@
 //! inaccessible. In these modes, a read or write access to the Flash generates
 //! a bus error" (RM0351 §3.5.1; RM0090 §3.6.3 says it of the F4). "In debug
 //! mode" is [`MemAttrs::debug`] — the access came from a debugger — so **the
-//! device refuses its own debug accesses**, and `core::space` never learns
+//! device refuses its own debug accesses**, and `rsemu_core::space` never learns
 //! what an option byte is. [`Device::debug_halt`] carries the half of the same
 //! sentence that no attribute could: RM0351 §3.5.3's note that at level 1 the
 //! array cannot be programmed or erased *while the debug features are
@@ -311,12 +311,12 @@
 //! * **Write-back to a host file.** The array's contents are in the snapshot,
 //!   so a settings page survives a save and restore, but nothing writes them
 //!   back to the image on `unrealize`. That wants the [`Medium`] seam
-//!   [`cfi`](crate::dev::flash::cfi) already uses — a `persist` property and
+//!   [`cfi`](https://docs.rs/rsemu-dev-storage/latest/rsemu_dev_storage/flash/cfi/) already uses — a `persist` property and
 //!   a `flush` — and it is deliberately not bolted on here: the seam brings a
 //!   snapshot policy and a read-only-medium error path with it, and half of
 //!   that is worse than none.
 //!
-//! [`Medium`]: crate::dev::medium::Medium
+//! [`Medium`]: rsemu_core::dev::medium::Medium
 //!
 //! # The U5
 //!
@@ -596,22 +596,22 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::device::{
+use rsemu_core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind,
 };
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{
     AccessConstraints, EraseBlocks, FlashLayout, Mapping, MemAttrs, MemOps, MemResult, Perms,
     RamStore, Region, RegionRef,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireSource};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.flash";
@@ -2439,7 +2439,7 @@ impl Shared {
             // inaccessible. In these modes, a read or write access to the
             // Flash generates a bus error" (RM0351 §3.5.1; RM0090 §3.6.3 says
             // the same). The device refuses its own debug access — nothing in
-            // `core::space` knows what an option byte is.
+            // `rsemu_core::space` knows what an option byte is.
             return Err(BusError::Protected);
         }
         if !attrs.is_fetch() && self.pcrop_hit(offset, dst.len() as u64) {
@@ -4948,7 +4948,7 @@ impl Flash {
         let size = r.require_size("size")?;
         let image = r
             .optional_media("image")?
-            .map(crate::core::props::Media::to_bytes);
+            .map(rsemu_core::props::Media::to_bytes);
         let optr = r.optional::<u64>("optr")?;
         let pcrop = [
             r.optional::<u64>("pcrop1sr")?,
@@ -5276,7 +5276,7 @@ impl Flash {
 
         // The directed split the module header argues for: one container, a
         // read-and-execute child on the store and a write-only child on this
-        // device. `core::space::flat` resolves reads and writes separately, so
+        // device. `rsemu_core::space::flat` resolves reads and writes separately, so
         // a fetch never calls into a device and a store never reaches the array
         // without passing through `CR`.
         let guarded = |base: u64| -> RegionRef {
@@ -6200,7 +6200,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -6214,7 +6214,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If a step is already registered for the class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         out.write_u8(0)?;
         out.write_bool(false)?;
@@ -6240,7 +6240,7 @@ pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()>
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Flash::new(props)?)))
 }
 

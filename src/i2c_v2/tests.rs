@@ -23,14 +23,14 @@ use super::*;
 
 use alloc::vec::Vec;
 
-use crate::bus::i2c::wires::{ControllerWires, pin as line};
-use crate::core::device::{Device, ResetKind};
-use crate::core::props::{Props, Value};
-use crate::core::space::{RegionKind, RegionRef};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::Mutex;
-use crate::core::wire::{Wire, WireId, WireSource};
-use crate::dev::atmel::at24c::At24c;
+use rsemu_bus::i2c::wires::{ControllerWires, pin as line};
+use rsemu_core::device::{Device, ResetKind};
+use rsemu_core::props::{Props, Value};
+use rsemu_core::space::{RegionKind, RegionRef};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::Mutex;
+use rsemu_core::wire::{Wire, WireId, WireSource};
+use rsemu_dev_secure::atmel::at24c::At24c;
 
 // ---------------------------------------------------------------------------
 // Register access
@@ -100,7 +100,7 @@ const fn nb(count: u8) -> u32 {
 }
 
 /// tWR for the default EEPROM, in the ticks this test's shared clock counts.
-const DEFAULT_EEPROM_WRITE: u64 = crate::dev::atmel::at24c::DEFAULT_WRITE_TICKS;
+const DEFAULT_EEPROM_WRITE: u64 = rsemu_dev_secure::atmel::at24c::DEFAULT_WRITE_TICKS;
 
 // ---------------------------------------------------------------------------
 // A board: a controller, an EEPROM, and one shared clock
@@ -638,7 +638,7 @@ fn the_v1_and_v2_blocks_leave_the_same_bytes_in_the_same_eeprom() {
     // and no driver shape; what they share is I²C. Drive the same EEPROM
     // through each and the array has to come out identical — otherwise one of
     // the two is wrong about the *bus* rather than about ST.
-    use crate::dev::stm32::i2c::Stm32I2c;
+    use crate::i2c::Stm32I2c;
 
     const PAGE: [u8; 8] = [0xde, 0xad, 0xbe, 0xef, 0x12, 0x34, 0x56, 0x78];
 
@@ -684,7 +684,7 @@ fn the_v1_and_v2_blocks_leave_the_same_bytes_in_the_same_eeprom() {
 
 /// v1's register block, for the cross-check above.
 #[cfg(feature = "dev-stm32-i2c")]
-fn regs_v1(ctrl: &crate::dev::stm32::i2c::Stm32I2c) -> RegionRef {
+fn regs_v1(ctrl: &crate::i2c::Stm32I2c) -> RegionRef {
     ctrl.region("").expect("the peripheral maps its registers")
 }
 
@@ -809,7 +809,7 @@ fn v1_read_from(
 
 #[test]
 fn timingr_is_what_a_transfer_costs() {
-    // §39.4.5: `t_SCLL = (SCLL+1) × (PRESC+1) × t_I2CCLK`, and `bus::i2c` fixes
+    // §39.4.5: `t_SCLL = (SCLL+1) × (PRESC+1) × t_I2CCLK`, and `rsemu_bus::i2c` fixes
     // the half-period count of every bus event — so a START, three bytes and a
     // STOP cost exactly `(4 + 3×18 + 2) / 2` bit periods.
     let mut board = Board::new(Link::Wired);
@@ -909,7 +909,7 @@ impl Recorder {
     }
 }
 
-impl crate::bus::i2c::I2cSlave for Recorder {
+impl rsemu_bus::i2c::I2cSlave for Recorder {
     fn address(&self, address: Address, dir: Direction) -> Ack {
         if address == Address::Ten(self.address) {
             self.log.lock().push((address, dir));
@@ -943,7 +943,7 @@ fn a_ten_bit_read_sends_the_header_twice_unless_head10r_says_otherwise() {
     for head10r in [false, true] {
         let bus = Arc::new(I2cBus::new());
         let slave = Recorder::new(0x123);
-        bus.attach(Arc::clone(&slave) as Arc<dyn crate::bus::i2c::I2cSlave>)
+        bus.attach(Arc::clone(&slave) as Arc<dyn rsemu_bus::i2c::I2cSlave>)
             .unwrap();
         let ctrl = Stm32I2cV2::with_bus(Link::Transactional, Some(Arc::clone(&bus))).unwrap();
         let r = regs(&ctrl);
@@ -1436,7 +1436,7 @@ fn a_page_write_snapshotted_between_two_data_bytes_finishes_on_the_restored_boar
     poke(&restored.region, TXDR, 0xb2);
     restored.wait(ISR_STOPF);
     poke(&restored.region, ICR, ISR_STOPF);
-    restored.step(crate::dev::atmel::at24c::DEFAULT_WRITE_TICKS);
+    restored.step(rsemu_dev_secure::atmel::at24c::DEFAULT_WRITE_TICKS);
     assert_eq!(restored.eeprom.byte(0x10), Some(0xa1));
     assert_eq!(restored.eeprom.byte(0x11), Some(0xb2));
     assert_eq!(restored.isr() & ISR_BUSY, 0, "and the STOP freed the bus");
@@ -1488,7 +1488,7 @@ fn a_reset_in_the_middle_of_a_transfer_lets_go_of_the_bus_on_either_link() {
             // And the device that was addressed is reachable again.
             board.init();
             board.write_page(0x50, 0x20, &[0x11]);
-            board.step(crate::dev::atmel::at24c::DEFAULT_WRITE_TICKS);
+            board.step(rsemu_dev_secure::atmel::at24c::DEFAULT_WRITE_TICKS);
             assert_eq!(board.eeprom.byte(0x20), Some(0x11), "{what}");
         }
     }
@@ -1872,7 +1872,7 @@ fn a_v2_block_addresses_a_v1_block_over_one_pair_of_wires() {
     // The fork on one bus, which is the arrangement a real board has: an F4 and
     // an L4 do not share a register, a flag or a driver shape, and neither
     // knows the other is an STM32. What they share is two nets.
-    use crate::dev::stm32::i2c::Stm32I2c;
+    use crate::i2c::Stm32I2c;
 
     /// `CR1` bits the v1 block needs: `PE` and `ACK`.
     const V1_CR1_RUN: u32 = (1 << 0) | (1 << 10);
@@ -1955,7 +1955,7 @@ fn a_v2_block_reads_a_v1_slave_transmitter_that_fills_dr_after_addr() {
     // Issue #193 on the other ST slave: v1's slave transmitter also stretches
     // after `ADDR` and while `TxE` waits for `DR` (RM0090 §25.3.2, EV1 and
     // EV3), so the byte must be taken when it lets go of SCL, not before.
-    use crate::dev::stm32::i2c::Stm32I2c;
+    use crate::i2c::Stm32I2c;
 
     const V1_CR1_RUN: u32 = (1 << 0) | (1 << 10);
     const V1_OAR1: u64 = 0x08;

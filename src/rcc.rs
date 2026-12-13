@@ -46,7 +46,7 @@
 //!
 //! With **`system-reset = true`** the pulse also does what it does on the
 //! part: it resets the whole machine, warm
-//! ([`MachineReset`](crate::core::device::MachineReset)) — at the instruction
+//! ([`MachineReset`](rsemu_core::device::MachineReset)) — at the instruction
 //! that pulsed it when that is a core's (`SYSRESETREQ`), whose round ends
 //! there so the core comes out of reset with the chip, and otherwise at the
 //! next quantum boundary — every peripheral
@@ -70,7 +70,7 @@
 //! pin"). Its falling edge latches `PINRSTF` (the C0's `RCC_CSR2`) and
 //! resets the chip: every device under this controller's instance prefix,
 //! warm, at the next quantum boundary
-//! ([`MachineReset::request_scope`](crate::core::device::MachineReset::request_scope)).
+//! ([`MachineReset::request_scope`](rsemu_core::device::MachineReset::request_scope)).
 //! For a chip that is the whole machine that is the whole machine; for one
 //! instance of a template beside another chip, it is that instance and not
 //! the other chip — whatever `system-reset` says, since the pad is not an
@@ -121,7 +121,7 @@
 //!
 //! gets a `SYSCLK` that really is 168 MHz once the guest's `SystemInit` has
 //! run, and peripherals hung off `pclk1` that really do follow `PPRE1`. The
-//! request goes through [`crate::core::clock::ClockControl`] and
+//! request goes through [`rsemu_core::clock::ClockControl`] and
 //! is applied by the scheduler at a round boundary, never mid-round; that type
 //! documents the rule and what becomes of the ticks already counted. An output
 //! no board named drives nothing, which is every board that has not been
@@ -595,20 +595,20 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::clock::{ClockControl, DomainId, Rational};
-use crate::core::device::{
+use rsemu_core::clock::{ClockControl, DomainId, Rational};
+use rsemu_core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
 };
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, Value, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
-use crate::machine::Instance;
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema, port_index};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema, port_index};
+use rsemu_core::props::{Props, Value, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU32, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{FanIn, Level, Resolve, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "st.rcc";
@@ -2660,7 +2660,7 @@ struct Registers {
     system_reset: AtomicU32,
     /// The machine's reset request, taken at realize when `system-reset` is
     /// on.
-    machine: Mutex<Option<Arc<crate::core::device::MachineReset>>>,
+    machine: Mutex<Option<Arc<rsemu_core::device::MachineReset>>>,
     /// Whether NRST is low — the chip held in reset. Low when nothing drives
     /// `nrst`, which is the pad's pull-up.
     nrst_low: AtomicU32,
@@ -2670,7 +2670,7 @@ struct Registers {
     /// The machine's reset request and this chip's instance prefix, for the
     /// reset NRST asks for: this chip's devices and no other's. Taken at
     /// realize.
-    chip_reset: Mutex<Option<(Arc<crate::core::device::MachineReset>, String)>>,
+    chip_reset: Mutex<Option<(Arc<rsemu_core::device::MachineReset>, String)>>,
 }
 
 impl fmt::Debug for Registers {
@@ -3467,7 +3467,7 @@ impl Registers {
     ///   programs comes out scaled by the disagreement — a 32 MHz `osc` under
     ///   a 16 MHz `hse` runs a 160 MHz PLL at 320 — and nothing would fail.
     ///   That is a configuration error, and it is reported as one.
-    fn adopt_reference(&self, ctx: &crate::machine::BindCtx<'_>) -> Result<()> {
+    fn adopt_reference(&self, ctx: &rsemu_core::machine::BindCtx<'_>) -> Result<()> {
         let forest = ctx.clocks();
         let rate_of = |domain: DomainId| {
             forest
@@ -3561,7 +3561,7 @@ impl Registers {
     ///
     /// # What a rating is measured against
     ///
-    /// A [`ClockForest`](crate::core::clock::ClockForest) domain is rated
+    /// A [`ClockForest`](rsemu_core::clock::ClockForest) domain is rated
     /// against its **parent**, so a request is a ratio and never a frequency.
     /// The tree the machine file is expected to have built is the one RM0090
     /// §7.2 draws, and [`OUTPUT_TREE`] is that shape written down: `SYSCLK` off
@@ -3595,7 +3595,7 @@ impl Registers {
     /// An output of zero — its source is stopped, or `SWS` names something that
     /// is not running — leaves its domain at the rate it had rather than
     /// stopping it. Stopping a domain is
-    /// [`ClockForest::set_gated`](crate::core::clock::ClockForest::set_gated)'s
+    /// [`ClockForest::set_gated`](rsemu_core::clock::ClockForest::set_gated)'s
     /// business and belongs with the peripheral clock-enable half of the
     /// problem, not here.
     ///
@@ -4465,7 +4465,7 @@ impl Rcc {
 /// The output key for `bank`'s bit `bit`, or `None` if this layout has no such
 /// bank.
 /// A bind-time configuration error that names the instance.
-fn ctx_error(ctx: &crate::machine::BindCtx<'_>, message: String) -> Error {
+fn ctx_error(ctx: &rsemu_core::machine::BindCtx<'_>, message: String) -> Error {
     Error::Config {
         at: String::from(ctx.path()),
         message,
@@ -4516,7 +4516,7 @@ impl Device for Rcc {
         }
         // NRST resets this chip, whatever `system-reset` says: the chip is
         // everything under this controller's own instance prefix.
-        let scope = crate::core::device::MachineReset::scope_of(ctx.path());
+        let scope = rsemu_core::device::MachineReset::scope_of(ctx.path());
         *self.regs.chip_reset.lock() = Some((ctx.machine_reset()?, String::from(scope)));
         Ok(())
     }
@@ -4712,7 +4712,7 @@ impl Device for Rcc {
 }
 
 impl Instance for Rcc {
-    fn bind(&self, ctx: &crate::machine::BindCtx<'_>) -> Result<()> {
+    fn bind(&self, ctx: &rsemu_core::machine::BindCtx<'_>) -> Result<()> {
         let mut resolved = Vec::with_capacity(self.regs.named.len());
         for (out, name) in &self.regs.named {
             let peer = ctx.peer(name)?;
@@ -4921,7 +4921,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If a step for this class is already registered.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 3, |r, out| {
         const V3_WORDS: usize = 0x62;
         out.extend_from_slice(r.take(V3_WORDS * 4)?);
@@ -4939,7 +4939,7 @@ pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()>
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -4948,7 +4948,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Rcc::new(props)?)))
 }
 

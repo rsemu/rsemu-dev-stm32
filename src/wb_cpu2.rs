@@ -225,21 +225,21 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::{
+use rsemu_core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
 };
-use crate::core::entropy::EntropyMeter;
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::rand::{Stream, derive_seed};
-use crate::core::sched::LazyHandle;
-use crate::core::space::{AddressSpace, MemAttrs, RequesterId};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::Width;
-use crate::core::wire::{FanIn, Resolve, WireId, WireSink};
-use crate::machine::realize::{BindCtx, Instance};
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::entropy::EntropyMeter;
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::{BindCtx, Instance};
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::rand::{Stream, derive_seed};
+use rsemu_core::sched::LazyHandle;
+use rsemu_core::space::{AddressSpace, MemAttrs, RequesterId};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::Width;
+use rsemu_core::wire::{FanIn, Resolve, WireId, WireSink};
 
 pub use ble::{Advertising, AttrKind};
 
@@ -384,8 +384,8 @@ struct SpacePort<'a> {
     attrs: MemAttrs,
 }
 
-fn stop(e: crate::core::error::BusError, addr: u32) -> Stop {
-    if matches!(e, crate::core::error::BusError::Retry) {
+fn stop(e: rsemu_core::error::BusError, addr: u32) -> Stop {
+    if matches!(e, rsemu_core::error::BusError::Retry) {
         Stop::Retry
     } else {
         Stop::Fault(addr)
@@ -396,7 +396,7 @@ impl Port for SpacePort<'_> {
     fn read(&mut self, addr: u32, dst: &mut [u8]) -> Step<()> {
         match self.space.read_bytes(u64::from(addr), dst, self.attrs) {
             Ok(()) => Ok(()),
-            Err(crate::core::error::BusError::Retry) => Err(Stop::Retry),
+            Err(rsemu_core::error::BusError::Retry) => Err(Stop::Retry),
             Err(_) => {
                 // A region that refuses bulk transfers still answers bytes.
                 for (i, b) in dst.iter_mut().enumerate() {
@@ -414,7 +414,7 @@ impl Port for SpacePort<'_> {
     fn write(&mut self, addr: u32, src: &[u8]) -> Step<()> {
         match self.space.write_bytes(u64::from(addr), src, self.attrs) {
             Ok(()) => Ok(()),
-            Err(crate::core::error::BusError::Retry) => Err(Stop::Retry),
+            Err(rsemu_core::error::BusError::Retry) => Err(Stop::Retry),
             Err(_) => {
                 for (i, b) in src.iter().enumerate() {
                     let at = addr.wrapping_add(i as u32);
@@ -1682,7 +1682,7 @@ enum Input {
 }
 
 impl WireSink for Pin {
-    fn set_level(&self, src: WireId, _line: u32, level: crate::core::wire::Level) {
+    fn set_level(&self, src: WireId, _line: u32, level: rsemu_core::wire::Level) {
         self.inputs.set(src, level);
         let high = self.inputs.resolve(Resolve::Or).is_high();
         // Atomics only: the IPCC may be inside its own register write.
@@ -1895,7 +1895,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// If something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1904,7 +1904,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(WbCpu2::new(props)?)))
 }
 

@@ -11,9 +11,9 @@
 //! the reason the peripheral exists rather than being a wider SPI block.
 //!
 //! Here, that is not a shortcut: a fetch from the window really does clock a
-//! frame down [`crate::bus::spi`] to whatever slave is on the chip select, so
+//! frame down [`rsemu_bus::spi`] to whatever slave is on the chip select, so
 //! a guest executing out of this window is executing the bytes it programmed
-//! into a real [`flash.spinor`](crate::dev::flash::spinor) through a page
+//! into a real [`flash.spinor`](rsemu_dev_storage::flash::spinor) through a page
 //! program, not a copy the model kept on the side.
 //!
 //! # Which manual
@@ -73,10 +73,10 @@
 //!
 //! `CCR`'s `IMODE`/`ADMODE`/`ABMODE`/`DMODE` say both *whether* a phase
 //! happens and *how many lines carry it*, and both halves are used: each phase
-//! is clocked down [`crate::bus::spi`] as [`Lines`], which the part on the far
+//! is clocked down [`rsemu_bus::spi`] as [`Lines`], which the part on the far
 //! end reads out of
-//! [`SpiSlave::transfer_wide`](crate::bus::spi::SpiSlave::transfer_wide). A
-//! [`psram.qspi`](crate::dev::psram) in QPI mode cannot decode a one-line
+//! [`SpiSlave::transfer_wide`](rsemu_bus::spi::SpiSlave::transfer_wide). A
+//! [`psram.qspi`](rsemu_dev_storage::psram) in QPI mode cannot decode a one-line
 //! opcode at all, so a model that discarded the width would have it answering
 //! commands the silicon never understood.
 //!
@@ -170,18 +170,18 @@ use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 
-use crate::bus::spi::{ChipSelect, Lines, Link, MAX_CHIP_SELECTS, SpiBus, buses};
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PropSchema};
+use crate::gate::{self, ClockGate, Gated};
+use rsemu_bus::spi::{ChipSelect, Lines, Link, MAX_CHIP_SELECTS, SpiBus, buses};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{AccessConstraints, MemAttrs, MemOps, MemResult, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "stm32.octospi";
@@ -1280,7 +1280,7 @@ impl RegisterBlock {
     /// One automatic-status poll.
     ///
     /// Exactly one, deliberately. The parts on this fabric complete a program
-    /// or an erase inside the frame that commits it (`dev::flash::spinor`'s
+    /// or an erase inside the frame that commits it (`rsemu_dev_storage::flash::spinor`'s
     /// module docs say why), so a status that does not match on the first read
     /// cannot come to match: repeating would be an unbounded loop that learns
     /// nothing. `PIR`, the polling interval, is stored and read back and paces
@@ -1676,7 +1676,7 @@ impl Device for Octospi {
             // and going through `select` would deliver a falling edge the part
             // never saw, which is where a slave *starts a frame* — over the
             // open transaction this is restoring. See
-            // `bus::spi::SpiBus::restore_select`.
+            // `rsemu_bus::spi::SpiBus::restore_select`.
             bus.restore_select(Some(self.shared.cs));
         }
         self.shared.publish_irq();
@@ -1734,7 +1734,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1743,14 +1743,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Octospi::new(props)?)))
 }
 
 /// Register this class's snapshot upgrade steps.
 ///
-/// `crate::machine::default_migrations` calls this, so a save state written by
-/// an older build loads through [`Machine::load`](crate::machine::Machine::load)
+/// `rsemu_core::machine::default_migrations` calls this, so a save state written by
+/// an older build loads through [`Machine::load`](rsemu_core::machine::Machine::load)
 /// with nothing for the caller to arrange.
 ///
 /// # v1 -> v2: the chip-select cycle counter
@@ -1765,14 +1765,14 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// did not record the number, so no upgrade can produce it.
 ///
 /// The copy is verbatim rather than field-by-field for the reason
-/// `dev::flash::spinor::migrations` gives: re-decoding every field only to
+/// `rsemu_dev_storage::flash::spinor::migrations` gives: re-decoding every field only to
 /// re-encode it identically is a second copy of `load` that nothing forces to
 /// stay in step.
 ///
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered for this class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         let body = r.take(r.remaining())?;
         out.extend_from_slice(body);
@@ -1792,7 +1792,7 @@ pub fn schema() -> ClassSchema {
         .prop(PropSchema::new("bus", ValueKind::Str).required())
         .prop(PropSchema::new("cs", ValueKind::Uint).range(0, MAX_CHIP_SELECTS as u64 - 1))
         .prop(PropSchema::new("window", ValueKind::Size))
-        .port("irq", crate::machine::validate::PortDir::Out)
+        .port("irq", rsemu_core::machine::validate::PortDir::Out)
         .region("")
         .region("regs")
         .region("mem")

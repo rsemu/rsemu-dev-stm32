@@ -29,7 +29,7 @@
 //!
 //! # What it talks to
 //!
-//! [`crate::dev::sd::SdCard`], through the four calls that model's
+//! [`rsemu_dev_storage::sd::SdCard`], through the four calls that model's
 //! documentation argues for. **There is not one SD command index anywhere in
 //! this file**, which is the check on whether the split is in the right place:
 //! a controller forwards an index and an argument and reacts to the *shape* of
@@ -108,7 +108,7 @@
 //! that word (`Shared::read_fifo` has why). A full FIFO holds the card's clock
 //! (what `CLKCR.HWFC_EN` does), so `RXOVERR` stays unreachable.
 //!
-//! The paced path is [lazily advanced](crate::core::sched): an access catches
+//! The paced path is [lazily advanced](rsemu_core::sched): an access catches
 //! the block up first, and an event is published for the next word or CRC only
 //! while an interrupt is enabled in `MASKR`. Not modelled: the card's access
 //! time ahead of its first block (`NAC`), `PWRSAV`, `NEGEDGE`.
@@ -204,7 +204,7 @@
 //!   register map and its linked-list IDMA.
 //! * The SD Association's *Physical Layer Simplified Specification* for what
 //!   the other end of the link does — but only through
-//!   [`crate::dev::sd`], never here.
+//!   [`rsemu_dev_storage::sd`], never here.
 //!
 //! No emulator source of any licence was consulted, and no operating system's
 //! MMC subsystem was read.
@@ -215,24 +215,24 @@ use alloc::collections::VecDeque;
 use alloc::string::{String, ToString};
 use alloc::sync::{Arc, Weak};
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::device::{Export, ExportId};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{LazyHandle, LazyLink};
-use crate::core::space::{
+use crate::gate::{self, ClockGate, Gated};
+use crate::master::{MasterAttrs, TZSC_MASTER};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::device::{Export, ExportId};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::{BindCtx, Instance};
+use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{LazyHandle, LazyLink};
+use rsemu_core::space::{
     AccessConstraints, AddressSpace, MemAttrs, MemOps, MemResult, Region, RegionRef, RequesterId,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::core::wire::{Level, WireId, WireSource};
-use crate::dev::sd::card::{Data, Reply, SdCard};
-use crate::dev::sd::slots::{self, Slot};
-use crate::dev::stm32::gate::{self, ClockGate, Gated};
-use crate::dev::stm32::master::{MasterAttrs, TZSC_MASTER};
-use crate::machine::realize::{BindCtx, Instance};
-use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
+use rsemu_core::wire::{Level, WireId, WireSource};
+use rsemu_dev_storage::sd::card::{Data, Reply, SdCard};
+use rsemu_dev_storage::sd::slots::{self, Slot};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "stm32.sdmmc";
@@ -265,9 +265,9 @@ pub const FIFO_WORDS: usize = 16;
 /// Below [`LockRank::DEVICE`], because the lock **is** held
 /// across the call into the card: moving a block is one step, and dropping the
 /// register lock in the middle would let a second access interleave with a
-/// half-updated `DCNTR`. That is the same argument `bus::usb`'s `HCD_RANK` and
-/// `bus::spi`'s `SHIFTER_RANK` make. The ladder is written out on
-/// [`crate::dev::sd::slots::SLOT_RANK`].
+/// half-updated `DCNTR`. That is the same argument `rsemu_bus::usb`'s `HCD_RANK` and
+/// `rsemu_bus::spi`'s `SHIFTER_RANK` make. The ladder is written out on
+/// [`rsemu_dev_storage::sd::slots::SLOT_RANK`].
 pub const REGISTER_RANK: LockRank = LockRank::new(0x4d00);
 
 /// The rank of this controller's smaller cells — the interrupt output, the
@@ -879,7 +879,9 @@ impl Sdmmc {
     /// [`Error::Property`] if a property is missing or of the wrong kind.
     pub fn new(props: &Props) -> Result<Sdmmc> {
         let mut r = props.reader();
-        let slot_name = r.or_str("slot", crate::dev::sd::DEFAULT_SLOT)?.to_string();
+        let slot_name = r
+            .or_str("slot", rsemu_dev_storage::sd::DEFAULT_SLOT)?
+            .to_string();
         let variant_name = r.or_str("variant", "h7")?.to_string();
         r.finish()?;
         let variant = Variant::from_name(&variant_name).ok_or_else(|| {
@@ -890,7 +892,7 @@ impl Sdmmc {
         })?;
         // Acquiring the socket is allocation, not an outward action: the card
         // may not have been constructed yet, and whichever end runs first
-        // creates the rendezvous (`core::hosts`).
+        // creates the rendezvous (`rsemu_core::hosts`).
         let slot = slots::attach(props, &slot_name)?;
         // Built from a machine file, the block is always clocked: it is lazily
         // advanced, so the builder requires its `clock` (the module's
@@ -2259,7 +2261,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -2268,7 +2270,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Sdmmc::new(props)?)))
 }
 
@@ -2284,7 +2286,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered for this class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         let body = r.take(r.remaining())?;
         out.extend_from_slice(body);

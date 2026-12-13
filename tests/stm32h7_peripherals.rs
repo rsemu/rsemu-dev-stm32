@@ -29,9 +29,10 @@
 
 mod common;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
+use rsemu_core::machine::Machine;
 use rsemu_core::rand::{derive_seed, draw};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
@@ -97,7 +98,7 @@ fn boot_configured(
         o
     };
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(board, &source(board, extra), &registry, &options)
+    rsemu_core::machine::build(board, &source(board, extra), &registry, &options)
         .unwrap_or_else(|e| panic!("{board} does not realize: {e}"))
 }
 
@@ -382,7 +383,7 @@ fn adc1_converts_the_level_its_property_puts_on_a_channel() {
             o
         };
         let registry = catalog::registry().expect("a registry");
-        let mut m = crate::common::machine::build(board, &text, &registry, &options)
+        let mut m = rsemu_core::machine::build(board, &text, &registry, &options)
             .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
         run_us(&mut m, 10);
         set(&m, RCC_AHB1ENR, 1 << 5); // ADC12EN
@@ -442,7 +443,7 @@ fn otg1_attaches_on_its_ulpi_phy_and_otg2_has_none() {
         let usb1 = buses::open(&options.realize.hosts, "usb1", 1).expect("OTG1's bus");
         let usb2 = buses::open(&options.realize.hosts, "usb2", 1).expect("OTG2's bus");
         let registry = catalog::registry().expect("a registry");
-        let mut m = crate::common::machine::build(board, &source(board, ""), &registry, &options)
+        let mut m = rsemu_core::machine::build(board, &source(board, ""), &registry, &options)
             .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
         run_us(&mut m, 10);
         // USB1OTGHSEN | USB1OTGHSULPIEN, and OTG2's clock for the contrast.

@@ -21,9 +21,10 @@
 
 mod common;
 
-use crate::common::host::chardev::ports;
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::ports;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -244,8 +245,8 @@ fn firmware() -> Vec<u8> {
 /// interpreter, unless `RSEMU_V7M_ENGINE` names another — which is how every
 /// test in this file is run again under `engine = "jit"` and `"jit-host"`,
 /// the translated engines that must leave the guest exactly where the
-/// interpreter does (`cpu::arm::v7m::engine`).
-fn engine_from_env(options: &mut crate::common::machine::BuildOptions) {
+/// interpreter does (`rsemu_cpu_arm::v7m::engine`).
+fn engine_from_env(options: &mut rsemu_core::machine::BuildOptions) {
     if let Ok(engine) = std::env::var("RSEMU_V7M_ENGINE") {
         options
             .resolve
@@ -256,17 +257,13 @@ fn engine_from_env(options: &mut crate::common::machine::BuildOptions) {
 
 /// Build the board out of the catalog, with the firmware in its `firmware`
 /// slot and the far end of its console in hand.
-fn boot() -> (
-    Machine,
-    std::sync::Arc<crate::common::host::chardev::CharPort>,
-) {
+fn boot() -> (Machine, std::sync::Arc<rsemu_core::host::chardev::CharPort>) {
     let entry = catalog::machine("stm32f407").expect("this build ships stm32f407");
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     engine_from_env(&mut options);
     options.realize.media.insert("firmware", firmware());
     let registry = catalog::registry().expect("a registry");
-    let machine = match crate::common::machine::build(entry.name, entry.source, &registry, &options)
-    {
+    let machine = match rsemu_core::machine::build(entry.name, entry.source, &registry, &options) {
         Ok(m) => m,
         Err(e) => panic!("the board does not realize: {e}"),
     };

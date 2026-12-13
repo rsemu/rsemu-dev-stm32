@@ -6,10 +6,10 @@
 
 use super::*;
 
-use crate::core::props::Value;
-use crate::core::space::{AddressSpace, FlatEntry, UnassignedPolicy};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireIdAllocator, WireSink};
+use rsemu_core::props::Value;
+use rsemu_core::space::{AddressSpace, FlatEntry, UnassignedPolicy};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireIdAllocator, WireSink};
 
 /// A 1 MiB F407, the part `machines/stm32f407.machine` models.
 const F4_SIZE: u64 = 1024 * 1024;
@@ -95,8 +95,8 @@ fn word(flash: &Flash, offset: u64) -> u32 {
 /// A level probe, for the `irq` and `reset` outputs.
 #[derive(Debug, Default)]
 struct Probe {
-    high: crate::core::sync::AtomicU32,
-    edges: crate::core::sync::AtomicU32,
+    high: rsemu_core::sync::AtomicU32,
+    edges: rsemu_core::sync::AtomicU32,
 }
 
 impl Probe {
@@ -110,7 +110,7 @@ impl Probe {
 }
 
 impl WireSink for Probe {
-    fn set_level(&self, _src: crate::core::wire::WireId, _line: u32, level: Level) {
+    fn set_level(&self, _src: rsemu_core::wire::WireId, _line: u32, level: Level) {
         if level.is_high() {
             self.edges.fetch_add(1, Ordering::Relaxed);
         }
@@ -386,7 +386,7 @@ fn the_array_is_fetchable() {
     let space = AddressSpace::new("mem", 32).with_unassigned(UnassignedPolicy::FAULT);
     let region = Device::region(&flash, "array").expect("the array region");
     space.topology().map(region, 0x0800_0000).unwrap();
-    let fetch = MemAttrs::DEFAULT.with_purpose(crate::core::space::AccessPurpose::FETCH);
+    let fetch = MemAttrs::DEFAULT.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
     assert_eq!(
         space.read(0x0800_0000, Width::U32, fetch).unwrap(),
         0x1234_5678,
@@ -798,7 +798,7 @@ fn option_bytes_are_applied_by_obl_launch_through_a_reset() {
 #[cfg(feature = "dev-stm32-rcc")]
 #[test]
 fn obl_launch_latches_oblrstf_in_the_rcc() {
-    use crate::dev::stm32::rcc::{self, Rcc};
+    use crate::rcc::{self, Rcc};
 
     let flash = l4();
     let rcc = Rcc::with_config(rcc::Variant::L4, rcc::Frequencies::default(), 16);
@@ -1077,7 +1077,7 @@ fn the_array_starts_erased_and_takes_an_image() {
         .with("size", Value::Uint(16 * 1024))
         .with(
             "image",
-            Value::Media(crate::core::props::Media::new("fw", image)),
+            Value::Media(rsemu_core::props::Media::new("fw", image)),
         );
     let flash = Flash::new(&props).unwrap();
     let contents = flash.contents();
@@ -1311,7 +1311,7 @@ fn read_child(flash: &Flash) -> String {
 
 /// What a Cortex-M's I-code fetch carries, and the D-bus does not.
 fn fetch() -> MemAttrs {
-    MemAttrs::DEFAULT.with_purpose(crate::core::space::AccessPurpose::FETCH)
+    MemAttrs::DEFAULT.with_purpose(rsemu_core::space::AccessPurpose::FETCH)
 }
 
 #[test]
@@ -2517,7 +2517,7 @@ fn cpu1_is_shut_out_of_the_wb_secure_area() {
     assert_eq!(wb_read(&flash, secure, MemAttrs::DEFAULT), Ok(0));
     assert_ne!(sr(&flash) & L4_SR_RDERR, 0);
     clear_sr(&flash);
-    let fetch = MemAttrs::DEFAULT.with_purpose(crate::core::space::AccessPurpose::FETCH);
+    let fetch = MemAttrs::DEFAULT.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
     assert_eq!(wb_read(&flash, secure, fetch), Ok(0), "no execution either");
     clear_sr(&flash);
     // A debugger is refused outright, and moves no flag.
@@ -3822,7 +3822,7 @@ fn a_u5_otp_quad_word_programs_once() {
     assert_eq!(sr(&flash) & SR_PGAERR, SR_PGAERR);
     clear_sr(&flash);
     // No fetch.
-    let fetch = MemAttrs::DEFAULT.with_purpose(crate::core::space::AccessPurpose::FETCH);
+    let fetch = MemAttrs::DEFAULT.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
     assert!(space.read(0x0bfa_0010, Width::U16, fetch).is_err());
     // And it is in the snapshot.
     let bytes = save(&flash);

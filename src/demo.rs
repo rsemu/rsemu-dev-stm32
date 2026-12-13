@@ -17,21 +17,21 @@
 //!
 //! That last step is the claim worth making. Nothing copies the payload into
 //! RAM or into a shadow buffer: every fetch is an `0Bh` frame clocked down
-//! `bus::spi` to a `flash.spinor`, and the sentinel can only appear if the
+//! `rsemu_bus::spi` to a `flash.spinor`, and the sentinel can only appear if the
 //! page program landed, the flash kept the bytes, and the hart fetched them
 //! back through the aperture.
 //!
 //! # Why it is assembled here rather than committed as bytes
 //!
-//! Same reason as `dev::lcd::demo`: a blob of hex is unreviewable and
+//! Same reason as `rsemu_dev_display::lcd::demo`: a blob of hex is unreviewable and
 //! a committed `.bin` would need a toolchain nobody has. The encoders are
 //! here, the listing is beside them, and [`tests`](self) checks the label
 //! indices against the program so the two cannot drift.
 //!
-//! The encoders duplicate a handful of the ones in `dev::lcd::demo`. They are
+//! The encoders duplicate a handful of the ones in `rsemu_dev_display::lcd::demo`. They are
 //! deliberately not shared yet: that module is behind another feature, and one
 //! small assembler in each of two demos is a better trade than a public
-//! `dev::riscv::asm` nothing else asks for. A third board is the moment to
+//! `rsemu_dev_platform::riscv::asm` nothing else asks for. A third board is the moment to
 //! merge them.
 //!
 //! # The program

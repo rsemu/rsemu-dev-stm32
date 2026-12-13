@@ -2,7 +2,7 @@
 //!
 //! The host half is driven through the bus ([`UsbBus::setup`]/`read`/`write`,
 //! the transaction entry points a controller uses) and through
-//! [`ControlTransfer`](crate::bus::usb::ControlTransfer), the composer that
+//! [`ControlTransfer`](rsemu_bus::usb::ControlTransfer), the composer that
 //! sequences a whole control transfer. The device half is the register file a
 //! driver programs.
 //!
@@ -13,13 +13,13 @@
 //! test would only make the tests harder to read than the hardware.
 
 use super::*;
-use crate::bus::usb::{ControlTransfer, Progress, host};
-use crate::core::props::Value;
-use crate::core::registry::Registry;
-use crate::core::space::RegionKind;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::AtomicBool;
-use crate::core::wire::{Level, Wire, WireIdAllocator};
+use rsemu_bus::usb::{ControlTransfer, Progress, host};
+use rsemu_core::props::Value;
+use rsemu_core::registry::Registry;
+use rsemu_core::space::RegionKind;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::AtomicBool;
+use rsemu_core::wire::{Level, Wire, WireIdAllocator};
 
 /// `CNTR.CTRM` (15): enable the correct-transfer interrupt.
 const CNTR_CTRM: u16 = 1 << 15;
@@ -936,7 +936,7 @@ struct Probe {
     high: AtomicBool,
 }
 
-impl crate::core::wire::WireSink for Probe {
+impl rsemu_core::wire::WireSink for Probe {
     fn set_level(&self, _src: WireId, _line: u32, level: Level) {
         self.high.store(level.is_high(), Ordering::Relaxed);
     }
@@ -948,10 +948,7 @@ fn watch(f: &Fixture, port: &str) -> Arc<Probe> {
     let probe = Arc::new(Probe::default());
     let wire = Wire::builder()
         .source(id)
-        .sink(
-            Arc::clone(&probe) as Arc<dyn crate::core::wire::WireSink>,
-            0,
-        )
+        .sink(Arc::clone(&probe) as Arc<dyn rsemu_core::wire::WireSink>, 0)
         .build_shared();
     Device::connect(&f.dev, port, WireSource::new(wire, id)).expect("an output pin");
     probe
@@ -1641,7 +1638,7 @@ fn a_host_resume_wakes_a_suspended_block_and_reads_as_a_root_resume() {
     let f = fixture();
     f.enumerate_ready();
     let id = WireId::new(9);
-    let net = crate::core::wire::Wire::builder().source(id).build_shared();
+    let net = rsemu_core::wire::Wire::builder().source(id).build_shared();
     Device::connect(&f.dev, pin::WAKEUP, WireSource::new(Arc::clone(&net), id)).unwrap();
     f.wr(OFF_CNTR, CNTR_WKUPM | CNTR_FSUSP | CNTR_LP_MODE);
     assert_eq!(f.core().wakeup_level(), Level::Low);

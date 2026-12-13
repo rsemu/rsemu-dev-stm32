@@ -32,10 +32,11 @@ mod common;
 
 use std::sync::Arc;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
 use rsemu_core::device::ResetKind;
 use rsemu_core::hosts::HostObjects;
+use rsemu_core::machine::Machine;
 #[cfg(feature = "machine-stm32f427")]
 use rsemu_core::record::{InputLog, Recorder};
 use rsemu_core::space::MemAttrs;
@@ -151,7 +152,7 @@ fn boot(chip: Chip, extra: &str, hosts: &Arc<HostObjects>) -> Machine {
     options.realize.hosts = Arc::clone(hosts);
     let registry = catalog::registry().expect("a registry");
     let name = format!("{}-exti-pin", chip.board);
-    let mut m = crate::common::machine::build(&name, &board(chip, extra), &registry, &options)
+    let mut m = rsemu_core::machine::build(&name, &board(chip, extra), &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"));
     m.reset(ResetKind::Cold);
     m

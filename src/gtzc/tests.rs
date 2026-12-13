@@ -3,10 +3,10 @@
 
 use super::*;
 
-use crate::core::props::{Link, Value};
-use crate::core::registry::Registry;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::{Wire, WireId, WireIdAllocator, WireSink};
+use rsemu_core::props::{Link, Value};
+use rsemu_core::registry::Registry;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::{Wire, WireId, WireIdAllocator, WireSink};
 
 const SP: MemAttrs = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
 const SU: MemAttrs = MemAttrs::DEFAULT.with_secure(true);
@@ -229,7 +229,7 @@ fn an_unprivileged_access_to_a_privileged_peripheral_fails_silently() {
     assert_eq!(gate_read(&g, "usart1", 4, NSP), Ok(7));
     assert_eq!(peek(&g, SR2) | peek(&g, SR4), 0, "no event (§5.4.2)");
     // Nothing executes from a register block.
-    let fetch = SP.with_purpose(crate::core::space::AccessPurpose::FETCH);
+    let fetch = SP.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
     assert_eq!(gate_read(&g, "usart1", 4, fetch), Err(BusError::Protected));
 }
 
@@ -262,11 +262,11 @@ fn mpcbb_blocks_are_judged_one_by_one() {
     write(&g, MPCBB1, MPCBB_CR_SRWILADIS, SP);
     assert_eq!(gate_read(&g, "sram1", 512, SP), Ok(0x2222_2222));
     // A Secure fetch from it never is: a bus error and the flag.
-    let fetch = SP.with_purpose(crate::core::space::AccessPurpose::FETCH);
+    let fetch = SP.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
     assert_eq!(gate_read(&g, "sram1", 512, fetch), Err(BusError::Protected));
     assert_eq!(peek(&g, SR4), SRAM1F);
     // Nor is a Non-secure fetch from a Secure block.
-    let ns_fetch = NSP.with_purpose(crate::core::space::AccessPurpose::FETCH);
+    let ns_fetch = NSP.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
     assert_eq!(
         gate_read(&g, "sram1", 0, ns_fetch),
         Err(BusError::Protected)
@@ -373,7 +373,7 @@ const PRIVCFGR3: u64 = 0x28;
 
 #[test]
 fn a_securable_master_carries_what_the_tzsc_says() {
-    use crate::dev::stm32::master::MasterAttrs;
+    use crate::master::MasterAttrs;
     let g = Gtzc::with_config(Variant::U5Gtzc1, true);
     let m = Arc::new(MasterAttrs::new());
     m.set(true, true);

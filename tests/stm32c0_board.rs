@@ -28,10 +28,11 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use crate::common::machine::sources::MemoryLoader;
-use crate::common::machine::{BuildOptions, Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::Registry;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::sources::MemoryLoader;
+use rsemu_core::machine::{BuildOptions, Machine};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 
@@ -251,7 +252,7 @@ fn boot(firmware: Vec<u8>) -> Machine {
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
     options.realize.media.insert("firmware", firmware);
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(entry.name, entry.source, &registry, &options)
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
         .unwrap_or_else(|e| panic!("stm32c011 does not realize: {e}"))
 }
 
@@ -459,7 +460,7 @@ fn an_i2c_transaction_from_a_second_machine_round_trips() {
     options.realize.media.insert("main", master());
     options.realize.media.insert("copro", slave());
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build_with_includes(
+    let mut m = rsemu_core::machine::build_with_includes(
         "stm32c011-pair.machine",
         board,
         &mut loader,
@@ -708,7 +709,7 @@ fn a_host_chip_installs_firmware_through_the_system_bootloader_and_it_runs() {
     // A blank part, as the factory ships it.
     options.realize.media.insert("copro", Vec::new());
     let registry = catalog::registry().expect("a registry");
-    let mut m = crate::common::machine::build_with_includes(
+    let mut m = rsemu_core::machine::build_with_includes(
         "stm32c011-pair.machine",
         board,
         &mut loader,
@@ -797,7 +798,7 @@ fn the_chip_template_ships_with_the_catalog() {
 
 /// A board no catalog knows: the C011 as an instance, its NRST on an
 /// open-drain pin of a GPIO port the test drives through `ctl`. Built with
-/// [`crate::common::machine::build`], whose only loader is the catalog's shipped
+/// [`rsemu_core::machine::build`], whose only loader is the catalog's shipped
 /// descriptions (`BuildOptions::includes`, from `catalog::build_options`).
 const NRST_BOARD: &str = r#"
 include "stm32c011-chip.machine"
@@ -864,7 +865,7 @@ fn nrst_options() -> BuildOptions {
 }
 
 fn nrst_board(options: &BuildOptions, registry: &Registry) -> Machine {
-    crate::common::machine::build("nrst-board.machine", NRST_BOARD, registry, options)
+    rsemu_core::machine::build("nrst-board.machine", NRST_BOARD, registry, options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"))
 }
 
@@ -1007,7 +1008,7 @@ fn a_system_reset_on_one_board_leaves_a_board_built_from_the_same_options_alone(
         options
     };
     let build = |options: &BuildOptions| {
-        crate::common::machine::build(entry.name, entry.source, &registry, options)
+        rsemu_core::machine::build(entry.name, entry.source, &registry, options)
             .unwrap_or_else(|e| panic!("stm32c011 does not realize: {e}"))
     };
     let mut resetting = build(&options);

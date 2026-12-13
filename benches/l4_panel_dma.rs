@@ -91,8 +91,9 @@ mod common;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::common::machine::{Machine, catalog};
+use crate::common::catalog;
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_dev_stm32::spi::Stm32Spi;
@@ -223,7 +224,7 @@ fn boot(link: Link, idle: bool, mode: u32, engine: &str) -> Machine {
     });
     options.realize.media.insert("firmware", image(mode));
     let registry = catalog::registry().expect("a registry");
-    crate::common::machine::build(BOARD, &source(link, idle), &registry, &options)
+    rsemu_core::machine::build(BOARD, &source(link, idle), &registry, &options)
         .unwrap_or_else(|e| panic!("the board does not realize: {e}"))
 }
 
