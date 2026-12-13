@@ -37,7 +37,7 @@
 //! and §38.16.4. An L4's debug block is a different register map with its own
 //! bit table — see "The `l4` variant".
 //!
-//! # The `u5` variant
+//! # The `u5` and `u5g9` variants
 //!
 //! The STM32U5's block (`variant = "u5"`) lives at `0xE004_4000` and is the
 //! wider L4-style map, per `DBGMCU_TypeDef` and the `DBGMCU_*_Pos`
@@ -49,7 +49,7 @@
 //! | `0x00` | `IDCODE` | — (`DEV_ID` `0x482` on a U575/U585, the `u5` default) |
 //! | `0x04` | `CR` | — (`DBG_STOP` 1, `DBG_STANDBY` 2, `TRACE_IOEN` 4, `TRACE_CLKEN` 5, `TRACE_MODE` 6–7) |
 //! | `0x08` | `APB1FZR1` | `tim2`…`tim7` 0–5, `wwdg` 11, `iwdg` 12, `i2c1` 21, `i2c2` 22 |
-//! | `0x0C` | `APB1FZR2` | `i2c4` 1, `lptim2` 5 |
+//! | `0x0C` | `APB1FZR2` | `i2c4` 1, `lptim2` 5, on `u5g9` also `i2c5` 6 and `i2c6` 7 |
 //! | `0x10` | `APB2FZR` | `tim1` 11, `tim8` 13, `tim15` 16, `tim16` 17, `tim17` 18 |
 //! | `0x14` | `APB3FZR` | `i2c3` 10, `lptim1` 17, `lptim3` 18, `lptim4` 19, `rtc` 30 |
 //! | `0x20` | `AHB1FZR` | `gpdma0`…`gpdma15` 0–15 |
@@ -292,6 +292,8 @@ pub enum Variant {
     F4,
     /// RM0456's STM32U5 block at `0xE004_4000`.
     U5,
+    /// The U5G9 adds the I2C5 and I2C6 SMBus timeout freeze bits.
+    U5g9,
     /// RM0434's STM32WB block at `0xE004_2000`, with CPU2's freeze registers.
     Wb,
     /// The STM32L47x/L48x block: `APB1FZR1`, `APB1FZR2` and `APB2FZ`.
@@ -323,8 +325,19 @@ static LAYOUT_F4: Layout = Layout {
 static LAYOUT_U5: Layout = Layout {
     offsets: &OFFSETS_U5,
     masks: &WRITE_MASK_U5,
-    freeze: FREEZE_U5,
+    freeze: FREEZE_U5.split_at(FREEZE_U5.len() - 2).0,
     bytes: REGISTER_BYTES_U5,
+};
+
+/// ST CMSIS `stm32u5g9xx.h` adds the last two pins of [`FREEZE_U5`].
+static LAYOUT_U5G9: Layout = Layout {
+    masks: &{
+        let mut masks = WRITE_MASK_U5;
+        masks[2] |= (1 << 6) | (1 << 7);
+        masks
+    },
+    freeze: FREEZE_U5,
+    ..LAYOUT_U5
 };
 
 /// The WB's register file.
@@ -348,6 +361,7 @@ impl Variant {
         match self {
             Variant::F4 => &LAYOUT_F4,
             Variant::U5 => &LAYOUT_U5,
+            Variant::U5g9 => &LAYOUT_U5G9,
             Variant::Wb => &LAYOUT_WB,
             Variant::L4 => &LAYOUT_L4,
         }
@@ -359,6 +373,7 @@ impl Variant {
         match self {
             Variant::F4 => DEFAULT_DEV_ID,
             Variant::U5 => 0x482,
+            Variant::U5g9 => 0x476,
             Variant::Wb => WB_DEV_ID,
             Variant::L4 => L4_DEV_ID,
         }
@@ -368,7 +383,7 @@ impl Variant {
     /// WB55 rev Y / WB35 rev A code, `0x2001`.
     fn default_rev_id(self) -> u64 {
         match self {
-            Variant::F4 | Variant::U5 | Variant::L4 => DEFAULT_REV_ID,
+            Variant::F4 | Variant::U5 | Variant::U5g9 | Variant::L4 => DEFAULT_REV_ID,
             Variant::Wb => WB_REV_ID,
         }
     }
@@ -563,7 +578,8 @@ const fn fz(pin: &'static str, reg: usize, bit: u32) -> Freeze {
     Freeze { pin, reg, bit }
 }
 
-/// Every freeze bit ST CMSIS `stm32u585xx.h` gives the U5, by `DBGMCU_*_Pos`.
+/// The U5's freeze bits by `DBGMCU_*_Pos` in ST CMSIS `stm32u585xx.h`
+/// followed by the two additional bits in `stm32u5g9xx.h`.
 /// `reg` indexes [`OFFSETS_U5`].
 static FREEZE_U5: &[Freeze] = &[
     // APB1FZR1.
@@ -614,6 +630,9 @@ static FREEZE_U5: &[Freeze] = &[
     fz("lpdma1", 6, 1),
     fz("lpdma2", 6, 2),
     fz("lpdma3", 6, 3),
+    // APB1FZR2 on U5G9 only. Keep these last for LAYOUT_U5.
+    fz("i2c5", 2, 6),
+    fz("i2c6", 2, 7),
 ];
 
 /// The reset value of `DEV_ID` — an STM32F405/407/415/417 (RM0090 §38.6.1).
@@ -799,9 +818,10 @@ impl Dbgmcu {
     /// one this class does not know was given.
     pub fn new(props: &Props) -> Result<Dbgmcu> {
         let mut r = props.reader();
-        let variant = match r.or_enum("variant", "f4", &["f4", "l4", "u5", "wb"])? {
+        let variant = match r.or_enum("variant", "f4", &["f4", "l4", "u5", "u5g9", "wb"])? {
             "l4" => Variant::L4,
             "u5" => Variant::U5,
+            "u5g9" => Variant::U5g9,
             "wb" => Variant::Wb,
             _ => Variant::F4,
         };
@@ -980,7 +1000,7 @@ pub static CLASS: DeviceClass = DeviceClass {
             kind: ValueKind::Uint,
             required: false,
             summary: "IDCODE.DEV_ID, twelve bits: 0x413 on an F405/407/415/417 (the f4 default), \
-                      0x482 on a U575/U585 (the u5 default), 0x495 on a WB55/WB35 (the wb \
+                      0x482 on a U575/U585 (the u5 default), 0x476 on a U5G9, 0x495 on a WB55/WB35 (the wb \
                       default), 0x415 on an L47x/L48x (the l4 default)",
         },
         PropertySpec {
@@ -994,7 +1014,7 @@ pub static CLASS: DeviceClass = DeviceClass {
             name: "variant",
             kind: ValueKind::Str,
             required: false,
-            summary: "register file: f4 (default; RM0090, at 0xE0042000), u5 (RM0456, at \
+            summary: "register file: f4 (default; RM0090, at 0xE0042000), u5 or u5g9 (RM0456, at \
                       0xE0044000), wb (RM0434, at 0xE0042000) or l4 (RM0351, at \
                       0xE0042000)",
         },
@@ -1026,7 +1046,7 @@ pub fn schema() -> ClassSchema {
     let mut schema = ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("dev-id", ValueKind::Uint).range(0, 0xfff))
         .prop(PropSchema::new("rev-id", ValueKind::Uint).range(0, 0xffff))
-        .prop(PropSchema::new("variant", ValueKind::Str).values(&["f4", "l4", "u5", "wb"]))
+        .prop(PropSchema::new("variant", ValueKind::Str).values(&["f4", "l4", "u5", "u5g9", "wb"]))
         .region("")
         .region("regs");
     // Both variants' pins: the schema does not know which one a board names,

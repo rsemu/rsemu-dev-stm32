@@ -346,6 +346,23 @@ fn the_u5_identifies_itself_and_decodes_its_seven_words() {
 }
 
 #[test]
+fn only_u5g9_has_i2c5_and_i2c6_timeout_freeze_pins() {
+    let d = Dbgmcu::new(&Props::new().with("variant", Value::from("u5g9"))).unwrap();
+    assert_eq!(d.idcode() & 0xfff, 0x476);
+    let i2c5 = watch(&d, "i2c5");
+    let i2c6 = watch(&d, "i2c6");
+    poke(&d, 0x0c, 1 << 6);
+    assert!(!i2c5.is_high());
+    d.set_halted(true);
+    assert!(i2c5.is_high() && !i2c6.is_high());
+    poke(&d, 0x0c, 1 << 7);
+    assert!(!i2c5.is_high() && i2c6.is_high());
+    for pin in ["i2c5", "i2c6"] {
+        assert!(Device::connect(&u5(), pin, dummy_source()).is_err());
+    }
+}
+
+#[test]
 fn the_u5_watchdog_bits_freeze_the_watchdogs() {
     let d = u5();
     let iwdg = watch(&d, "iwdg");

@@ -1232,6 +1232,28 @@ fn a_u5_boots_on_the_4mhz_msis() {
 }
 
 #[test]
+fn u5g9_i2c5_and_i2c6_select_their_kernel_clocks_independently() {
+    let rcc = u5::rcc();
+    let clocks = rcc.clocks();
+    // MSIS = 4 MHz, MSIK = 48 MHz, PCLK1 = SYSCLK / 2.
+    poke(&rcc, u5::ICSCR1, (4 << 28) | (1 << 23));
+    poke(&rcc, u5::CFGR2, 4 << 4);
+    let mhz = [2, 4, 16, 48];
+    for (sel, rate) in mhz.into_iter().enumerate() {
+        let other = 3 - sel;
+        poke(&rcc, 0xe4, (sel as u32) << 24 | (other as u32) << 26);
+        assert_eq!(
+            clocks.rate(ClockOutput::I2C5),
+            Rational::integer(rate * 1_000_000)
+        );
+        assert_eq!(
+            clocks.rate(ClockOutput::I2C6),
+            Rational::integer(mhz[other] * 1_000_000)
+        );
+    }
+}
+
+#[test]
 fn the_u5_lptim_kernel_clocks_follow_ccipr3() {
     const CCIPR3: u64 = 0xe8;
     let rcc = u5::rcc();

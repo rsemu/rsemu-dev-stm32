@@ -62,12 +62,12 @@ GTZC1_GATED = {
 }
 GTZC2_GATED = {"spi3", "lpuart1", "i2c3", "lptim1", "lptim3", "lptim4"}
 
-# The U5G9's graphics blocks, behind GTZC1 too (RM0456 Table 4, the
+# The U5G9's extra I2Cs and graphics blocks behind GTZC1 (RM0456 Table 4, the
 # U5Fx/5Gx column; `GTZC_CFGR2_LTDCUSB_Pos`, `_DSI_Pos`,
 # `GTZC_CFGR3_GPU2D_Pos`, `_GFXMMU_REG_Pos`, `_DCACHE2_REG_Pos`,
 # `_JPEG_Pos` in stm32u5g9xx.h). The GFXMMU's virtual buffers are a gate of
 # their own, `gfxmmu-vb` (`GTZC_CFGR3_GFXMMU_Pos`).
-GTZC1_GATED_G9 = {"ltdc", "dsi", "gfxmmu", "gpu2d", "jpeg", "dcache2"}
+GTZC1_GATED_G9 = {"i2c5", "i2c6", "ltdc", "dsi", "gfxmmu", "gpu2d", "jpeg", "dcache2"}
 
 # The gate a GTZC names differently from the object behind it: GTZC's
 # `otg` port (`GTZC_CFGR3_OTG_Pos`) is the `otgfs` object.
@@ -258,6 +258,8 @@ def header_g9(name, p):
 #   at 0x201A0000 and SRAM6 512 KiB at 0x20270000, contiguous; SRAM4 16 KiB
 #   at 0x28000000. Each is behind its MPCBB: MPCBB1, 2, 3, 5 and 6 in GTZC1
 #   (`variant = "u5g9-gtzc1"`), MPCBB4 in GTZC2.
+# * **I2C5 and I2C6** on APB1 behind GTZC1, with their own RCC_CCIPR2
+#   clock selectors and GPDMA1 requests 115-120 (RM0456 Table 137).
 # * **The graphics blocks**, each a securable peripheral behind GTZC1:
 #   the LTDC (`st.ltdc`, 0x40016800) scanning out on `pixclk`; the DSI Host
 #   (`st.dsi`, `variant = "u5"`, 0x40016C00) with the LTDC as its pixel
@@ -349,6 +351,10 @@ def body(name, p):
     w("  # MSIK at 4 MHz, which is PCLK3's rate; RCC re-rates them.")
     w("  object lptim1clk  \"clock\" { clock = pclk3 }")
     w("  object lptim34clk \"clock\" { clock = pclk3 }")
+    if g9:
+        w("  # RCC_CCIPR2.I2C5SEL and I2C6SEL select PCLK1 out of reset.")
+        w("  object i2c5clk \"clock\" { clock = pclk1 }")
+        w("  object i2c6clk \"clock\" { clock = pclk1 }")
     w("  # RTCCLK, what RCC_BDCR.RTCSEL picks: LSE, LSI (or LSI / 128) or")
     w("  # HSE / 32 (RM0456 §11.4.14). RCC re-rates it and holds `rtcen` low until")
     w("  # RTCEN is set and that source runs, which out of a backup-domain")
@@ -416,6 +422,8 @@ def body(name, p):
     w("    pclk1   = \"pclk1\", pclk2 = \"pclk2\", pclk3 = \"pclk3\"")
     w("    timclk1 = \"timclk1\", timclk2 = \"timclk2\"")
     w("    lptim1clk = \"lptim1clk\", lptim34clk = \"lptim34clk\"")
+    if g9:
+        w("    i2c5clk = \"i2c5clk\", i2c6clk = \"i2c6clk\"")
     w("    rtcclk  = \"rtcclk\"")
     w("    # The reset controller: a cause resets the whole chip, not the core alone.")
     w("    system-reset = true")
@@ -443,7 +451,7 @@ def body(name, p):
     w(f"  object syscfg \"st.syscfg\" {{ variant = \"{'u5g9' if g9 else 'u5'}\", tzen = {'true' if tz else 'false'} }}")
     if g9:
         w("  # DEV_ID 0x476: STM32U5Fx/5Gx (RM0456 §75.12.4).")
-        w("  object dbgmcu \"st.dbgmcu\" { variant = \"u5\", dev-id = 0x476 }")
+        w("  object dbgmcu \"st.dbgmcu\" { variant = \"u5g9\" }")
     else:
         w("  object dbgmcu \"st.dbgmcu\" { variant = \"u5\" }")
     w("")
@@ -519,7 +527,12 @@ def body(name, p):
     w("  # `i2c1`..`i2c4`, which a board fragment puts its parts on: a touch")
     w("  # controller, a secure element. The kernel clock is PCLK, the RCC")
     w("  # default (CCIPR1/CCIPR3 `I2CxSEL = 00`).")
-    for n, clk in (("i2c1", "pclk1"), ("i2c2", "pclk1"), ("i2c3", "pclk3"), ("i2c4", "pclk1")):
+    i2cs = [("i2c1", "pclk1", 12), ("i2c2", "pclk1", 15),
+            ("i2c3", "pclk3", 18), ("i2c4", "pclk1", 21)]
+    if g9:
+        w("  # I2C5 and I2C6 use the same block, with selectable kernel clocks.")
+        i2cs += [("i2c5", "i2c5clk", 115), ("i2c6", "i2c6clk", 118)]
+    for n, clk, _ in i2cs:
         w(f"  object {n} \"st.i2c-v2\" {{ clock = {clk}, variant = \"u5\", link = \"transactional\", bus = \"{n}\" }}")
     w("")
     w("  # SPI1-SPI3 (RM0456 §68): the H7's IP one revision on. Each masters a")
@@ -718,6 +731,8 @@ def body(name, p):
     ]
     if g9:
         maps += [
+            ("apb1-base + 0x9800", "0x30", "i2c5"),
+            ("apb1-base + 0x9c00", "0x30", "i2c6"),
             ("ahb1-base + 0xa000", "4K", "jpeg"),
             ("ahb1-base + 0xc000", "0x3000", "gfxmmu"),
             ("ahb1-base + 0xf000", "4K", "gpu2d"),
@@ -845,6 +860,10 @@ def body(name, p):
         irqs.append(("pka.irq", 97, "PKA"))
     if g9:
         irqs += [
+            ("i2c5.er", 127, "I2C5_ER"),
+            ("i2c5.ev", 128, "I2C5_EV"),
+            ("i2c6.er", 129, "I2C6_ER"),
+            ("i2c6.ev", 130, "I2C6_EV"),
             ("gpu2d.irq", 132, "GPU2D"),
             ("gpu2d.irq-sys", 133, "GPU2D_ER"),
             ("gfxmmu.irq", 134, "GFXMMU"),
@@ -875,11 +894,11 @@ def body(name, p):
     reqs = [("tim6.dma-up", 4, "tim6_upd"), ("tim7.dma-up", 5, "tim7_upd")]
     for i, n in enumerate(("spi1", "spi2", "spi3")):
         reqs += [(f"{n}.dma-rx", 6 + 2 * i, f"{n}_rx"), (f"{n}.dma-tx", 7 + 2 * i, f"{n}_tx")]
-    for i, n in enumerate(("i2c1", "i2c2", "i2c3", "i2c4")):
+    for n, _, first in i2cs:
         reqs += [
-            (f"{n}.rx-drq", 12 + 3 * i, f"{n}_rx"),
-            (f"{n}.tx-drq", 13 + 3 * i, f"{n}_tx"),
-            (f"{n}.evc-drq", 14 + 3 * i, f"{n}_evc"),
+            (f"{n}.rx-drq", first, f"{n}_rx"),
+            (f"{n}.tx-drq", first + 1, f"{n}_tx"),
+            (f"{n}.evc-drq", first + 2, f"{n}_evc"),
         ]
     for i, n in enumerate(("usart1", "usart2", "usart3", "uart4", "uart5", "lpuart1")):
         reqs += [(f"{n}.dma-rx", 24 + 2 * i, f"{n}_rx"), (f"{n}.dma-tx", 25 + 2 * i, f"{n}_tx")]
@@ -945,6 +964,8 @@ def body(name, p):
             ("ahb1", 19, "gfxmmu"),
             ("ahb1", 20, "gpu2d"),
             ("ahb1", 21, "dcache2"),
+            ("apb1b", 6, "i2c5"),
+            ("apb1b", 7, "i2c6"),
             ("apb2", 26, "ltdc"),
             ("apb2", 27, "dsi"),
         ]

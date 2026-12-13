@@ -547,14 +547,16 @@
 //!   a tick early, which no driver can tell from having serviced it.
 //! * `SSCGR`, `PLLI2SCFGR`, `PLLSAICFGR`, `DCKCFGR`, `CCIPR`, `CCIPR2` and
 //!   `CRRCR` read back and select nothing: their outputs have no consumer yet.
-//!   On a U5 the same is true of `CCIPR1`, `CCIPR2`, the rest of `CCIPR3`,
+//!   On a U5 the same is true of `CCIPR1` and the unused fields of
+//!   `CCIPR2` and `CCIPR3`,
 //!   `SRDAMR`, `PLL2`/`PLL3`'s configuration, `HSI48` and `SHSI` — each
 //!   answers its ready bit and drives no output — and of
 //!   `SECCFGR`/`PRIVCFGR`, which are storage because the model runs with
 //!   TrustZone off (`TZEN` = 0). `CCIPR3`'s `LPTIM1SEL` and `LPTIM34SEL`
 //!   do select: [`ClockOutput::LPTIM1`] and [`ClockOutput::LPTIM34`], each
 //!   MSIK, the LSI, HSI16 or the LSE (RM0456 §11.8), for the `st.lptim`
-//!   instances a board hangs off `pclk3`.
+//!   instances a board hangs off `pclk3`. The U5G9 also uses `CCIPR2`'s
+//!   `I2C5SEL` and `I2C6SEL` for [`ClockOutput::I2C5`] and [`ClockOutput::I2C6`].
 //! * **U5 reset values.** `CR`, `ICSCR1`…`ICSCR3`, the `PLLxDIVR` words and
 //!   `CSR` have their manual/HAL reset values; the `MSICALx`/`HSICAL` factory
 //!   trims read zero, and the `xxxENR`/`xxxSMENR` words reset to **zero** for
@@ -739,9 +741,13 @@ impl ClockOutput {
     /// among the same four as [`ClockOutput::LPTIM1`]. Zero on every other
     /// family.
     pub const LPTIM34: ClockOutput = ClockOutput(17);
+    /// The U5G9's I2C5 kernel clock, selected by `CCIPR2.I2C5SEL`.
+    pub const I2C5: ClockOutput = ClockOutput(18);
+    /// The U5G9's I2C6 kernel clock, selected by `CCIPR2.I2C6SEL`.
+    pub const I2C6: ClockOutput = ClockOutput(19);
 
     /// How many outputs there are, which is the width of a [`Clocks`] table.
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 20;
 
     /// The name this output is known by, for a diagnostic.
     #[must_use]
@@ -765,6 +771,8 @@ impl ClockOutput {
             ClockOutput::LPUART1 => "lpuart1clk",
             ClockOutput::LPTIM1 => "lptim1clk",
             ClockOutput::LPTIM34 => "lptim34clk",
+            ClockOutput::I2C5 => "i2c5clk",
+            ClockOutput::I2C6 => "i2c6clk",
             _ => return None,
         })
     }
@@ -801,6 +809,8 @@ pub const OUTPUT_TREE: &[(ClockOutput, &str)] = &[
     (ClockOutput::LPUART1, "lpuart1clk"),
     (ClockOutput::LPTIM1, "lptim1clk"),
     (ClockOutput::LPTIM34, "lptim34clk"),
+    (ClockOutput::I2C5, "i2c5clk"),
+    (ClockOutput::I2C6, "i2c6clk"),
     (ClockOutput::HCLK2, "hclk2"),
     (ClockOutput::HCLK4, "hclk4"),
     (ClockOutput::RTCCLK, "rtcclk"),
@@ -823,7 +833,9 @@ fn parent_output(out: ClockOutput) -> Option<ClockOutput> {
         // `hsi_ker_ck`, the CSI, the LSE and PLL2/PLL3's `Q` are then exact
         // ratios of the HSE, the deviation `drive_domains` documents for the
         // HSI.
-        ClockOutput::TIMCLK1 | ClockOutput::USART234578 => ClockOutput::PCLK1,
+        ClockOutput::TIMCLK1 | ClockOutput::USART234578 | ClockOutput::I2C5 | ClockOutput::I2C6 => {
+            ClockOutput::PCLK1
+        }
         ClockOutput::TIMCLK2 | ClockOutput::USART16 => ClockOutput::PCLK2,
         ClockOutput::LPUART1 => ClockOutput::PCLK4,
         // A U5 LPTIM kernel clock is rated against the APB3 clock its
@@ -1860,6 +1872,8 @@ const U5_PLL1FRACR: u64 = 0x38;
 const U5_BDCR: u64 = 0xf0;
 /// `RCC_CSR`.
 const U5_CSR: u64 = 0xf4;
+/// U5 `RCC_CCIPR2`, including I2C5SEL and I2C6SEL on the larger parts.
+const U5_CCIPR2: u64 = 0xe4;
 /// U5 `RCC_CCIPR3`: the SmartRun domain's kernel-clock selectors.
 const U5_CCIPR3: u64 = 0xe8;
 
@@ -3328,6 +3342,17 @@ impl Registers {
         out[usize::from(ClockOutput::HCLK2.0)] = hclk2;
         out[usize::from(ClockOutput::HCLK4.0)] = hclk4;
         if self.variant == Variant::U5 {
+            // RM0456 §11.8, RCC_CCIPR2.I2C5SEL[25:24] and I2C6SEL[27:26].
+            // As for LPTIM below, a kernel clock request starts either RC.
+            let ccipr2 = state.word(U5_CCIPR2);
+            let i2c = |sel: u32| match sel & 3 {
+                0 => pclk1,
+                1 => sysclk,
+                2 => Rational::integer(self.freq.hsi),
+                _ => self.u5_msik_hz(state),
+            };
+            out[usize::from(ClockOutput::I2C5.0)] = i2c(ccipr2 >> 24);
+            out[usize::from(ClockOutput::I2C6.0)] = i2c(ccipr2 >> 26);
             let ccipr3 = state.word(U5_CCIPR3);
             out[usize::from(ClockOutput::LPTIM1.0)] = self.u5_lptim_kernel(state, ccipr3 >> 10);
             out[usize::from(ClockOutput::LPTIM34.0)] = self.u5_lptim_kernel(state, ccipr3 >> 8);
@@ -4847,6 +4872,18 @@ pub static CLASS: DeviceClass = DeviceClass {
             required: false,
             summary: "the object whose clock domain is a U5's LPTIM3/LPTIM4 kernel clock, what \
                       CCIPR3.LPTIM34SEL selects; it must hang off `pclk3`",
+        },
+        PropertySpec {
+            name: "i2c5clk",
+            kind: ValueKind::Str,
+            required: false,
+            summary: "the U5G9's I2C5 kernel clock from CCIPR2.I2C5SEL, a child of `pclk1`",
+        },
+        PropertySpec {
+            name: "i2c6clk",
+            kind: ValueKind::Str,
+            required: false,
+            summary: "the U5G9's I2C6 kernel clock from CCIPR2.I2C6SEL, a child of `pclk1`",
         },
         PropertySpec {
             name: "hclk2",

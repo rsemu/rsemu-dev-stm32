@@ -122,6 +122,15 @@ rsemu run stm32u5g9-tz --media firmware=secure.bin
   `CFGLOCKR2` for the super-blocks past thirty-one, the TZSC bits of the
   larger parts, and `TZIC_SR4`'s `SRAM5F`/`MPCBB5_REGF` (30/31) and
   `SRAM6F`/`MPCBB6_REGF` (22/23).
+- **I2C5 and I2C6** (`st.i2c-v2` on `i2c5`, `i2c6`) at `0x40009800` and
+  `0x40009C00` and their Secure aliases, behind GTZC1 bits 22 and 23 of
+  `SECCFGR1` and `PRIVCFGR1`. The error/event vectors are 127/128 and
+  129/130. Bits 6 and 7 of `RCC_APB1ENR2` and `RCC_APB1RSTR2` enable and
+  reset the blocks. `RCC_CCIPR2.I2C5SEL` and `I2C6SEL` independently select
+  PCLK1, SYSCLK, HSI16 or MSIK. GPDMA1 requests for RX, TX and control
+  events are 115–117 and 118–120 respectively (RM0456 Table 137).
+  `st.dbgmcu` exposes both SMBus timeout freeze outputs, though the I2C
+  model does not count timeouts.
 - **The graphics blocks**, each a securable peripheral behind GTZC1
   (RM0456 Table 4):
 
@@ -138,7 +147,7 @@ rsemu run stm32u5g9-tz --media firmware=secure.bin
 Not modelled on `stm32u5g9-tz`, beyond the U585's list: **USB is OTG_HS** on
 this die (with its embedded PHY); the model at `0x42040000` and vector 73
 is the U585's OTG_FS core and identifies as one. GFXTIM, HSPI1, the SAIs,
-USART6, I2C5/I2C6, SDMMC2 and the U5G9's other additions are not there (their
+USART6, SDMMC2 and the U5G9's other additions are not there (their
 TZSC bits are). GPU2D command execution, above. The LTDC's and DSI's clocks
 are fixed domains, not derived from PLL3 and the D-PHY PLL. The TZSC's sixth
 watermark pair (`MPCWM6`, for HSPI1) reads zero. `RCC_AHB2ENR2.SRAM5EN`/

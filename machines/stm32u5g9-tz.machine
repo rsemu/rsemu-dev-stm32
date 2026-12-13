@@ -33,6 +33,8 @@
 #   at 0x201A0000 and SRAM6 512 KiB at 0x20270000, contiguous; SRAM4 16 KiB
 #   at 0x28000000. Each is behind its MPCBB: MPCBB1, 2, 3, 5 and 6 in GTZC1
 #   (`variant = "u5g9-gtzc1"`), MPCBB4 in GTZC2.
+# * **I2C5 and I2C6** on APB1 behind GTZC1, with their own RCC_CCIPR2
+#   clock selectors and GPDMA1 requests 115-120 (RM0456 Table 137).
 # * **The graphics blocks**, each a securable peripheral behind GTZC1:
 #   the LTDC (`st.ltdc`, 0x40016800) scanning out on `pixclk`; the DSI Host
 #   (`st.dsi`, `variant = "u5"`, 0x40016C00) with the LTDC as its pixel
@@ -112,6 +114,9 @@ machine "stm32u5g9-tz" {
   # MSIK at 4 MHz, which is PCLK3's rate; RCC re-rates them.
   object lptim1clk  "clock" { clock = pclk3 }
   object lptim34clk "clock" { clock = pclk3 }
+  # RCC_CCIPR2.I2C5SEL and I2C6SEL select PCLK1 out of reset.
+  object i2c5clk "clock" { clock = pclk1 }
+  object i2c6clk "clock" { clock = pclk1 }
   # RTCCLK, what RCC_BDCR.RTCSEL picks: LSE, LSI (or LSI / 128) or
   # HSE / 32 (RM0456 §11.4.14). RCC re-rates it and holds `rtcen` low until
   # RTCEN is set and that source runs, which out of a backup-domain
@@ -166,6 +171,7 @@ machine "stm32u5g9-tz" {
     pclk1   = "pclk1", pclk2 = "pclk2", pclk3 = "pclk3"
     timclk1 = "timclk1", timclk2 = "timclk2"
     lptim1clk = "lptim1clk", lptim34clk = "lptim34clk"
+    i2c5clk = "i2c5clk", i2c6clk = "i2c6clk"
     rtcclk  = "rtcclk"
     # The reset controller: a cause resets the whole chip, not the core alone.
     system-reset = true
@@ -188,7 +194,7 @@ machine "stm32u5g9-tz" {
   # the CPU lock bits and the I/O compensation cells, ready once enabled.
   object syscfg "st.syscfg" { variant = "u5g9", tzen = true }
   # DEV_ID 0x476: STM32U5Fx/5Gx (RM0456 §75.12.4).
-  object dbgmcu "st.dbgmcu" { variant = "u5", dev-id = 0x476 }
+  object dbgmcu "st.dbgmcu" { variant = "u5g9" }
 
   # GPIO A–J. Out of reset every pin is analog (MODER all ones) except the
   # debug pins: PA13/PA14 (SWD) and PA15, PB3, PB4 (JTAG) in alternate
@@ -254,10 +260,13 @@ machine "stm32u5g9-tz" {
   # `i2c1`..`i2c4`, which a board fragment puts its parts on: a touch
   # controller, a secure element. The kernel clock is PCLK, the RCC
   # default (CCIPR1/CCIPR3 `I2CxSEL = 00`).
+  # I2C5 and I2C6 use the same block, with selectable kernel clocks.
   object i2c1 "st.i2c-v2" { clock = pclk1, variant = "u5", link = "transactional", bus = "i2c1" }
   object i2c2 "st.i2c-v2" { clock = pclk1, variant = "u5", link = "transactional", bus = "i2c2" }
   object i2c3 "st.i2c-v2" { clock = pclk3, variant = "u5", link = "transactional", bus = "i2c3" }
   object i2c4 "st.i2c-v2" { clock = pclk1, variant = "u5", link = "transactional", bus = "i2c4" }
+  object i2c5 "st.i2c-v2" { clock = i2c5clk, variant = "u5", link = "transactional", bus = "i2c5" }
+  object i2c6 "st.i2c-v2" { clock = i2c6clk, variant = "u5", link = "transactional", bus = "i2c6" }
 
   # SPI1-SPI3 (RM0456 §68): the H7's IP one revision on. Each masters a
   # named transactional bus, `spi1`..`spi3`, for a board fragment's
@@ -344,14 +353,14 @@ machine "stm32u5g9-tz" {
     crc = crc, crs = crs, dcache1 = dcache1, dcache2 = dcache2
     dma2d = dma2d, dsi = dsi, fmc = fmc, gfxmmu = gfxmmu
     gfxmmu-vb = gfxmmu, gpu2d = gpu2d, hash = hash, i2c1 = i2c1
-    i2c2 = i2c2, i2c4 = i2c4, icache = icache, iwdg = iwdg, jpeg = jpeg
-    ltdc = ltdc, otg = otgfs, pka = pka, ramcfg = ramcfg, rng = rng
-    saes = saes, sdmmc1 = sdmmc1, spi1 = spi1, spi2 = spi2, tim1 = tim1
-    tim15 = tim15, tim16 = tim16, tim17 = tim17, tim2 = tim2, tim3 = tim3
-    tim4 = tim4, tim5 = tim5, tim6 = tim6, tim7 = tim7, tim8 = tim8
-    uart4 = uart4, uart5 = uart5, usart1 = usart1, usart2 = usart2
-    usart3 = usart3, wwdg = wwdg, sram1 = sram1, sram2 = sram2
-    sram3 = sram3, sram5 = sram5, sram6 = sram6
+    i2c2 = i2c2, i2c4 = i2c4, i2c5 = i2c5, i2c6 = i2c6, icache = icache
+    iwdg = iwdg, jpeg = jpeg, ltdc = ltdc, otg = otgfs, pka = pka
+    ramcfg = ramcfg, rng = rng, saes = saes, sdmmc1 = sdmmc1, spi1 = spi1
+    spi2 = spi2, tim1 = tim1, tim15 = tim15, tim16 = tim16, tim17 = tim17
+    tim2 = tim2, tim3 = tim3, tim4 = tim4, tim5 = tim5, tim6 = tim6
+    tim7 = tim7, tim8 = tim8, uart4 = uart4, uart5 = uart5, usart1 = usart1
+    usart2 = usart2, usart3 = usart3, wwdg = wwdg, sram1 = sram1
+    sram2 = sram2, sram3 = sram3, sram5 = sram5, sram6 = sram6
   }
   object gtzc2 "st.gtzc" {
     variant = "u5-gtzc2", tzen = true
@@ -445,6 +454,10 @@ machine "stm32u5g9-tz" {
   map mem ahb1-base + 0x6000 + 0x10000000   size 0x1c0  = gtzc1.ramcfg
   map mem ahb1-base + 0xb000                size 0xc00  = gtzc1.dma2d
   map mem ahb1-base + 0xb000 + 0x10000000   size 0xc00  = gtzc1.dma2d
+  map mem apb1-base + 0x9800                size 0x30   = gtzc1.i2c5
+  map mem apb1-base + 0x9800 + 0x10000000   size 0x30   = gtzc1.i2c5
+  map mem apb1-base + 0x9c00                size 0x30   = gtzc1.i2c6
+  map mem apb1-base + 0x9c00 + 0x10000000   size 0x30   = gtzc1.i2c6
   map mem ahb1-base + 0xa000                size 4K     = gtzc1.jpeg
   map mem ahb1-base + 0xa000 + 0x10000000   size 4K     = gtzc1.jpeg
   map mem ahb1-base + 0xc000                size 0x3000 = gtzc1.gfxmmu
@@ -602,6 +615,10 @@ machine "stm32u5g9-tz" {
   wire lptim4.irq    -> cpu.irq110  # LPTIM4
   wire dcache1.irq   -> cpu.irq111  # DCACHE1
   wire dma2d.irq     -> cpu.irq118  # DMA2D
+  wire i2c5.er       -> cpu.irq127  # I2C5_ER
+  wire i2c5.ev       -> cpu.irq128  # I2C5_EV
+  wire i2c6.er       -> cpu.irq129  # I2C6_ER
+  wire i2c6.ev       -> cpu.irq130  # I2C6_EV
   wire gpu2d.irq     -> cpu.irq132  # GPU2D
   wire gpu2d.irq-sys -> cpu.irq133  # GPU2D_ER
   wire gfxmmu.irq    -> cpu.irq134  # GFXMMU
@@ -697,6 +714,12 @@ machine "stm32u5g9-tz" {
   wire hash.dma         -> gpdma1.req89  # hash_in_dma
   wire saes.dma-in      -> gpdma1.req103 # saes_in_dma
   wire saes.dma-out     -> gpdma1.req104 # saes_out_dma
+  wire i2c5.rx-drq      -> gpdma1.req115 # i2c5_rx_dma
+  wire i2c5.tx-drq      -> gpdma1.req116 # i2c5_tx_dma
+  wire i2c5.evc-drq     -> gpdma1.req117 # i2c5_evc_dma
+  wire i2c6.rx-drq      -> gpdma1.req118 # i2c6_rx_dma
+  wire i2c6.tx-drq      -> gpdma1.req119 # i2c6_tx_dma
+  wire i2c6.evc-drq     -> gpdma1.req120 # i2c6_evc_dma
   wire jpeg.ift         -> gpdma1.req124 # jpeg_rx_dma
   wire jpeg.oft         -> gpdma1.req125 # jpeg_tx_dma
 
@@ -760,6 +783,10 @@ machine "stm32u5g9-tz" {
   wire rcc.ahb1rst20 -> gpu2d.reset
   wire rcc.ahb1en21 -> dcache2.enable
   wire rcc.ahb1rst21 -> dcache2.reset
+  wire rcc.apb1enb6  -> i2c5.enable
+  wire rcc.apb1rstb6  -> i2c5.reset
+  wire rcc.apb1enb7  -> i2c6.enable
+  wire rcc.apb1rstb7  -> i2c6.reset
   wire rcc.apb2en26 -> ltdc.enable
   wire rcc.apb2rst26 -> ltdc.reset
   wire rcc.apb2en27 -> dsi.enable

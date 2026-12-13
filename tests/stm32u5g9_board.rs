@@ -50,6 +50,10 @@ machine "u5g9-panel" extends "stm32u5g9-tz" {
 "#;
 
 const RCC_AHB1ENR: u32 = 0x4602_0c88;
+const RCC_APB1ENR2: u32 = 0x4602_0ca0;
+const RCC_APB1RSTR2: u32 = 0x4602_0c78;
+const I2C5: u32 = 0x4000_9800;
+const I2C6: u32 = 0x4000_9c00;
 const RCC_APB2ENR: u32 = 0x4602_0ca4;
 const DMA2D: u32 = 0x4002_b000;
 const GFXMMU: u32 = 0x4002_c000;
@@ -287,6 +291,60 @@ fn picture_hash(rows: &[Vec<[u8; 3]>]) -> u64 {
         h = (h ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
     }
     h
+}
+
+#[test]
+fn i2c5_and_i2c6_share_each_register_between_aliases_and_obey_rcc_and_gtzc() {
+    let m = build_catalog(image(&[0xe7fe]));
+    let s = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
+    let ns = MemAttrs::DEFAULT.with_privileged(true);
+    let space = m.space("mem").unwrap();
+    let write = |addr: u32, value: u32, attrs: MemAttrs| {
+        space
+            .write(u64::from(addr), Width::U32, u64::from(value), attrs)
+            .unwrap();
+    };
+    let get = |addr: u32, attrs: MemAttrs| read(&m, addr, Width::U32, attrs);
+    const GTZC1_S: u32 = 0x5003_2400;
+    for (base, gate, sec) in [(I2C5, 1 << 6, 1 << 22), (I2C6, 1 << 7, 1 << 23)] {
+        let timing = base + 0x10;
+        let secure = timing + 0x1000_0000;
+        assert_eq!(get(base, ns), Some(0), "CR1 mapped before clock enable");
+        write(timing, 0x1234, ns);
+        write(RCC_APB1ENR2, gate, ns);
+        assert_eq!(get(secure, s), Some(0), "unclocked write ignored");
+        write(timing, 0x303, ns);
+        assert_eq!(get(secure, s), Some(0x303));
+        write(GTZC1_S + 0x20, sec, s); // PRIVCFGR1
+        assert_eq!(get(timing, ns.with_privileged(false)), Some(0));
+        assert_eq!(get(timing, ns), Some(0x303));
+        write(GTZC1_S + 0x10, sec, s); // SECCFGR1
+        assert_eq!(get(timing, ns), Some(0));
+        assert_eq!(get(GTZC1_S + 0x410, s), Some(u64::from(sec)), "TZIC_SR1");
+        assert_eq!(get(secure, s), Some(0x303));
+        write(GTZC1_S + 0x420, sec, s); // TZIC_FCR1
+        write(RCC_APB1RSTR2, gate, s);
+        write(RCC_APB1RSTR2, 0, s);
+        assert_eq!(get(secure, s), Some(0));
+    }
+}
+
+#[test]
+fn i2c5_and_i2c6_signal_unanswered_addresses_on_their_event_vectors() {
+    let mut code = Vec::new();
+    store(&mut code, RCC_APB1ENR2, (1 << 6) | (1 << 7));
+    for base in [I2C5, I2C6] {
+        store(&mut code, base, 1 | (1 << 4)); // PE, NACKIE
+        store(&mut code, base + 4, 0x0001_2070); // START, 1 byte to address 0x38
+        // Wait specifically for ISR.NACKF (bit 4), ignoring TXE (bit 0).
+        mov32(&mut code, 0, base + 0x18);
+        code.extend([ldr_imm(6, 0, 0), 0x06f6, 0xd5fc]); // LSLS r6,r6,#27; BPL
+    }
+    record(&mut code, NVIC_ISPR4, 0);
+    code.push(0xe7fe);
+    let mut m = build_catalog(image(&code));
+    m.run_for(GlobalTime::from_nanos(1_000_000)).unwrap();
+    assert_eq!(peek(&m, OUT).unwrap() & 0x7, 0x5, "EV 128 and 130 pending");
 }
 
 #[test]
