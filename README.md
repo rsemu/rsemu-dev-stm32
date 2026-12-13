@@ -36,6 +36,12 @@ crate turns that crate on with it. `std` is a default feature;
 
 Depends on: `rsemu-core`, `rsemu-bus`, `rsemu-cpu-riscv`, `rsemu-cpu-arm`, `rsemu-dev-storage`, `rsemu-dev-display`, `rsemu-dev-periph`, `rsemu-dev-usb`, `rsemu-dev-secure`.
 
+## Device guides
+
+- [DMA engines](docs/devices/dma.md) covers peripheral requests and bus access.
+- [Interrupts and timers](docs/devices/interrupts-timers.md) covers interrupt routing, timer triggers and watchdogs.
+- [Clock and power control](docs/devices/stm32-clock-power.md) describes the RCC and power domains.
+
 ## Developing
 
 The rsemu crates are developed side by side, without a Cargo workspace. Clone
