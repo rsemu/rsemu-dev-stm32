@@ -10,6 +10,11 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.2](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.1...v0.3.2) - 2026-12-13
+
+### Other
+
+- *(dev-stm32)* reuse timer direction between events
 ## [0.3.1](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.0...v0.3.1) - 2026-12-13
 
 ### Other
