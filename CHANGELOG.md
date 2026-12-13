@@ -10,6 +10,17 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.1](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.0...v0.3.1) - 2026-12-13
+
+### Other
+
+- build sibling crates only for components that need them
+- publish releases using crates.io trusted publishing
+- import split crates directly in STM32
+- align contributor guidance with the split repositories
+- show a runnable catalog example and the local checkout layout
+- point clock references in board files and generators at rsemu-core
+- keep DMA, interrupt and timer guides with the STM32 peripherals
 ## [0.3.0](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.2.3...v0.3.0) - 2026-12-13
 
 ### Added
