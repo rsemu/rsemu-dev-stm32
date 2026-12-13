@@ -24,7 +24,7 @@
 //! | --- | --- | --- | --- |
 //! | `0x00` | `CR1` | `0x0000_0000` | `SPE`, `MASRX`, `CSTART`, `CSUSP`, `SSI` and `IOLOCK` act; `HDDIR` steers half duplex; the CRC bits are stored |
 //! | `0x04` | `CR2` | `0x0000_0000` | `TSIZE` and the `TSER` extension |
-//! | `0x08` | `CFG1` | `0x0007_0007` | `MBR`, `DSIZE`, `FTHLV`, `RXDMAEN`/`TXDMAEN` act; the rest is stored |
+//! | `0x08` | `CFG1` | `0x0007_0007` | `MBR`, `DSIZE`, `FTHLV`, `UDRCFG`, `RXDMAEN`/`TXDMAEN` act; the rest is stored |
 //! | `0x0c` | `CFG2` | `0x0000_0000` | `MASTER`, `COMM`, `CPOL`/`CPHA`, `LSBFRST`, `SSM`/`SSOE`/`SSIOP`/`SSOM`, `MIDI`, `MSSI` act; the rest is stored |
 //! | `0x10` | `IER` | `0x0000_0000` | the eleven enables |
 //! | `0x14` | `SR` | `0x0000_1002` | every flag, `RXPLVL`, `RXWNE` and `CTSIZE` |
@@ -33,7 +33,7 @@
 //! | `0x30` | `RXDR` | — | the Rx FIFO; writes are ignored |
 //! | `0x40` | `CRCPOLY` | `0x0000_0107` | stored |
 //! | `0x44`, `0x48` | `TXCRC`, `RXCRC` | `0` | read zero (see below) |
-//! | `0x4c` | `UDRDR` | `0` | stored |
+//! | `0x4c` | `UDRDR` | `0` | slave underrun pattern |
 //! | `0x50` | `I2SCFGR` | `0` | stored |
 //!
 //! Every register answers 8-, 16- and 32-bit accesses; a narrow write to a
@@ -104,6 +104,21 @@
 //! `SSI` under `SSM`, otherwise the `nss-in` pin. A master that sees it active
 //! takes `MODF`: `SPE` and `IOLOCK` clear, `MASTER` clears, and `SPE` cannot be
 //! set again until `MODF` is cleared (§50.5.2).
+//!
+//! ## External master (RM0433 §50.4.7, §50.5.2, RM0456 §68.4.7, §68.4.10–14)
+//!
+//! Set `slave = true` on a `transactional` link to attach this block to
+//! the named bus at `cs`. The bus routes each selected frame here. If the
+//! board also wires `nss-in`, the pad must be active (`SSIOP` determines
+//! polarity). With `SSM`, `SSI` takes the pad's place. With `MASTER` clear
+//! and `SPE` set, each such frame shifts the FIFOs and counts toward
+//! `TSIZE` without a `CSTART`. The external master supplies the timing,
+//! including the time between frames for a DMA controller to refill or
+//! drain the FIFOs. Dropping the select does not discard the remaining count.
+//!
+//! An empty Tx FIFO on a transmitting slave sets `UDR`. Until `UDRC` the
+//! slave sends `UDRDR`: the programmed pattern, the last received frame
+//! (`UDRCFG = 1`), or on an H7 the last frame written (`UDRCFG = 2`).
 //!
 //! ## DMA requests
 //!
@@ -206,9 +221,8 @@
 //!
 //! # What is not modelled, and says so
 //!
-//! * **Slave mode.** With `MASTER` clear the block configures and reports but
-//!   clocks nothing; `UDR`, `UDRCFG`/`UDRDET` and `UDRDR` are therefore stored
-//!   and inert, and `UDR` never sets.
+//! * **Slave edges.** The slave accepts whole frames only. There is no
+//!   `wired` slave link, and `UDRDET` does not move detection within a frame.
 //! * **The CRC.** `CRCEN`, `CRCSIZE`, `CRCPOLY` and the init-pattern bits are
 //!   stored; no CRC frame is sent, `TXCRC`/`RXCRC` read zero and `CRCE` never
 //!   sets.
@@ -226,8 +240,8 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
 use crate::bus::spi::{
-    BitOrder, ChipSelect, Format, Link, MAX_CHIP_SELECTS, MasterNets, Mode, SpiBus, SpiUpstream,
-    buses, frame_end_heard, frame_peers,
+    BitOrder, ChipSelect, Format, Link, MAX_CHIP_SELECTS, MasterNets, Mode, SpiBus, SpiSlave,
+    SpiUpstream, buses, frame_end_heard, frame_peers,
 };
 use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use crate::core::error::{BusError, Error, Result};
@@ -292,6 +306,9 @@ const CFG1_BPASS: u32 = 1 << 31;
 /// DMA enables, `UDRCFG`, `FTHLV`, `DSIZE` (§68.8.3).
 const CFG1_MASK_U5: u32 = 0xf05f_c3ff;
 const CFG1_FTHLV_SHIFT: u32 = 5;
+const CFG1_UDRCFG_MASK: u32 = 3 << 9;
+const CFG1_UDRCFG_RX: u32 = 1 << 9;
+const CFG1_UDRCFG_TX: u32 = 2 << 9;
 const CFG1_RXDMAEN: u32 = 1 << 14;
 const CFG1_TXDMAEN: u32 = 1 << 15;
 const CFG1_CRCSIZE_SHIFT: u32 = 16;
@@ -427,7 +444,7 @@ pub mod pin {
     pub const MISO: &str = "miso";
     /// The slave-select output `SSOE` drives.
     pub const NSS: &str = "nss";
-    /// The slave-select pad as an input, for the mode fault.
+    /// The slave-select pad as an input, for selection or a master mode fault.
     pub const NSS_IN: &str = "nss-in";
     /// The global interrupt.
     pub const IRQ: &str = "irq";
@@ -542,6 +559,14 @@ impl State {
 
     fn master(&self) -> bool {
         self.cfg2 & CFG2_MASTER != 0
+    }
+
+    /// There may be room in the FIFO after a slave underrun even though
+    /// the master has already clocked the last frame.
+    fn accepts_tx(&self) -> bool {
+        self.enabled()
+            && self.flags & SR_TXTF == 0
+            && (self.total == 0 || (self.ctsize != 0 && self.accepted < self.total))
     }
 
     /// Bits in one frame: `DSIZE + 1`, never fewer than four (codes below
@@ -724,11 +749,7 @@ impl State {
     fn dma(&self) -> (bool, bool) {
         let rx = self.cfg1 & CFG1_RXDMAEN != 0
             && (self.rxp() || (self.flags & SR_EOT != 0 && !self.rx_fifo.is_empty()));
-        let tx = self.cfg1 & CFG1_TXDMAEN != 0
-            && self.enabled()
-            && self.flags & SR_TXTF == 0
-            && (self.total == 0 || self.accepted < self.total)
-            && self.txp();
+        let tx = self.cfg1 & CFG1_TXDMAEN != 0 && self.accepts_tx() && self.txp();
         (rx, tx)
     }
 
@@ -787,6 +808,8 @@ impl State {
 pub struct Stm32SpiH7 {
     shared: Arc<Shared>,
     region: RegionRef,
+    /// Kept out of Shared: this bus will own a reference to Shared.
+    slave_bus: Option<Arc<SpiBus>>,
     /// The input pins, kept alive here because a net refers to its sinks
     /// weakly; not in [`Shared`], which they hold.
     sinks: Mutex<Vec<Arc<InputSink>>>,
@@ -842,6 +865,8 @@ struct Shared {
     /// The drivers of the `miso` input, as the realizer named them.
     miso_sources: Mutex<Vec<WireId>>,
     miso: AtomicBool,
+    /// Whether selection also depends on an external NSS pad.
+    nss_wired: AtomicBool,
     /// The levels last driven on `irq`, `dma-rx` and `dma-tx`.
     irq_level: AtomicBool,
     rx_level: AtomicBool,
@@ -878,10 +903,9 @@ impl Stm32SpiH7 {
     /// Properties:
     ///
     /// * `link` — `"transactional"` or `"wired"`. Required.
-    /// * `bus` — the named [`SpiBus`] this master drives; required for
-    ///   `transactional`.
-    /// * `cs` — the chip select on that bus the `NSS` output stands for
-    ///   (default 0).
+    /// * `bus` — the named [`SpiBus`], required for `transactional`.
+    /// * `slave` — attach to that bus as a slave (default false).
+    /// * `cs` — the chip select on that bus (default 0).
     /// * `fifo` — the FIFO depth in bytes, 16 (SPI1–3, frames to 32 bits) or 8
     ///   (SPI4–6, frames to 16 bits). Default 16. RM0433 Table 422. On a U5,
     ///   8 is the limited instance, SPI3 (RM0456 Table 696).
@@ -891,11 +915,12 @@ impl Stm32SpiH7 {
     ///
     /// [`Error::Property`] for an unknown or missing property,
     /// [`Error::Config`] for an unknown `link`, a `transactional` link with no
-    /// bus, or a `fifo` other than 8 or 16.
+    /// bus, a `wired` slave or a `fifo` other than 8 or 16.
     pub fn new(props: &Props) -> Result<Stm32SpiH7> {
         let mut r = props.reader();
         let link_name = r.require_str("link")?.to_string();
         let bus_name = r.optional_str("bus")?.map(String::from);
+        let slave = r.or("slave", false)?;
         let cs = r.or_range("cs", 0u64, 0..=(MAX_CHIP_SELECTS as u64 - 1))?;
         let fifo: u64 = r.or("fifo", 16)?;
         let variant_name = r.or_str("variant", "h7")?.to_string();
@@ -927,22 +952,25 @@ impl Stm32SpiH7 {
             return Err(Error::Config {
                 at: String::from(CLASS_NAME),
                 message: String::from(
-                    "a `transactional` SPI master reaches its slaves through a named bus; give \
-                     it `bus = \"spi1\"` and name the same bus on each slave",
+                    "a `transactional` SPI needs a named bus, for example `bus = \"spi1\"`",
                 ),
+            });
+        }
+        if slave && link != Link::Transactional {
+            return Err(Error::Config {
+                at: String::from(CLASS_NAME),
+                message: String::from("an SPI slave requires a `transactional` link"),
             });
         }
         let bus = bus_name
             .as_deref()
             .map(|name| buses::attach(props, name))
             .transpose()?;
-        Ok(Stm32SpiH7::with_variant(
-            link,
-            bus,
-            ChipSelect(cs as u8),
-            fifo as u8,
-            variant,
-        ))
+        let (master_bus, slave_bus) = if slave { (None, bus) } else { (bus, None) };
+        let mut spi =
+            Self::with_variant(link, master_bus, ChipSelect(cs as u8), fifo as u8, variant);
+        spi.slave_bus = slave_bus;
+        Ok(spi)
     }
 
     /// A peripheral on a bus the caller already holds, with a `fifo`-byte FIFO
@@ -980,6 +1008,7 @@ impl Stm32SpiH7 {
             this: Weak::clone(this),
             miso_sources: Mutex::with_rank(LockRank::WIRE, Vec::new()),
             miso: AtomicBool::new(true),
+            nss_wired: AtomicBool::new(false),
             irq_level: AtomicBool::new(false),
             rx_level: AtomicBool::new(false),
             tx_level: AtomicBool::new(false),
@@ -1001,6 +1030,7 @@ impl Stm32SpiH7 {
         Stm32SpiH7 {
             shared,
             region,
+            slave_bus: None,
             sinks: Mutex::with_rank(LockRank::WIRE, Vec::new()),
         }
     }
@@ -1486,12 +1516,15 @@ impl Shared {
         true
     }
 
-    /// A frame finished with `received` on the data line.
-    fn finish(state: &mut State, received: u32, out: &mut Vec<Out>) {
+    /// Account for one frame from either clock source. Returns true on EOT.
+    fn complete_frame(state: &mut State, received: u32) -> bool {
         let received = state.format().truncate(received);
         state.busy = false;
         state.first = false;
         if state.receives() {
+            if !state.master() && state.cfg1 & CFG1_UDRCFG_MASK == CFG1_UDRCFG_RX {
+                state.udrdr = received;
+            }
             // §50.5.2: the new value does not overwrite the FIFO, and "all data
             // transmitted subsequently are lost" until `OVR` is cleared.
             if state.flags & SR_OVR != 0 || state.rx_fifo.len() >= state.capacity() {
@@ -1511,15 +1544,23 @@ impl Shared {
                     state.flags |= SR_TSERF;
                 } else {
                     state.flags |= SR_EOT;
-                    state.cr1 &= !CR1_CSTART;
-                    state.csusp = false;
-                    if state.nss_active {
-                        state.nss_active = false;
-                        out.push(Out::Nss(false));
-                    }
-                    return;
+                    return true;
                 }
             }
+        }
+        false
+    }
+
+    /// A frame clocked by this master finished.
+    fn finish(state: &mut State, received: u32, out: &mut Vec<Out>) {
+        if Self::complete_frame(state, received) {
+            state.cr1 &= !CR1_CSTART;
+            state.csusp = false;
+            if state.nss_active {
+                state.nss_active = false;
+                out.push(Out::Nss(false));
+            }
+            return;
         }
         if state.csusp {
             state.csusp = false;
@@ -1801,23 +1842,22 @@ impl RegisterBlock {
     /// Push as many frames as `src` holds into the Tx FIFO.
     fn write_txdr(&self, src: &[u8]) {
         let mut state = self.shared.state.lock();
-        if !state.enabled() || state.flags & SR_TXTF != 0 {
-            return;
-        }
         let access = state.access_bytes();
         if src.len() < access {
             return;
         }
         let mask = state.format().mask();
         for chunk in src.chunks_exact(access) {
-            if state.tx_fifo.len() >= state.capacity()
-                || (state.total != 0 && state.accepted >= state.total)
-            {
+            if !state.accepts_tx() || state.tx_fifo.len() >= state.capacity() {
                 break;
             }
             let mut le = [0u8; 4];
             le[..access].copy_from_slice(chunk);
-            state.tx_fifo.push(u32::from_le_bytes(le) & mask);
+            let frame = u32::from_le_bytes(le) & mask;
+            if !state.master() && state.cfg1 & CFG1_UDRCFG_MASK == CFG1_UDRCFG_TX {
+                state.udrdr = frame;
+            }
+            state.tx_fifo.push(frame);
             state.accepted = state.accepted.saturating_add(1);
             if state.total != 0 && state.accepted >= state.total {
                 // §50.11.6: TXTF "clears the TXIE and DXPIE masks".
@@ -2088,6 +2128,73 @@ impl SpiUpstream for Shared {
     }
 }
 
+impl Shared {
+    /// A transactional call already implies the bus select is asserted.
+    /// An explicit pad or software selection may keep the block inactive.
+    fn slave_selected(&self, state: &State) -> bool {
+        self.gate.live()
+            && state.enabled()
+            && !state.master()
+            && (state.endless || state.ctsize != 0)
+            && ((state.cfg2 & CFG2_SSM == 0 && !self.nss_wired.load(Ordering::Relaxed))
+                || state.nss_input_active())
+    }
+
+    fn slave_miso(state: &State) -> u32 {
+        let word = if !state.transmits() {
+            u32::MAX
+        } else if state.flags & SR_UDR != 0 {
+            state.udrdr
+        } else {
+            state.tx_fifo.first().copied().unwrap_or(state.udrdr)
+        };
+        state.format().truncate(word)
+    }
+}
+
+impl SpiSlave for Shared {
+    fn format(&self) -> Format {
+        self.state.lock().format()
+    }
+
+    // The master owns the bus select, including restoring it after a load.
+    // NSS does not reload TSIZE or flush the FIFOs.
+    fn select(&self, _selected: bool) {}
+
+    fn transfer(&self, mosi: u32) -> u32 {
+        self.catch_up_now();
+        let miso = {
+            let mut state = self.state.lock();
+            if !self.slave_selected(&state) {
+                return state.format().mask();
+            }
+            let miso = Self::slave_miso(&state);
+            if state.transmits() && state.flags & SR_UDR == 0 {
+                if state.tx_fifo.is_empty() {
+                    state.flags |= SR_UDR;
+                } else {
+                    state.tx_fifo.remove(0);
+                }
+            }
+            Self::complete_frame(&mut state, mosi);
+            self.publish(&state);
+            miso
+        };
+        // A DMA beat may access the data registers synchronously.
+        self.kick();
+        miso
+    }
+
+    fn peek(&self) -> u32 {
+        let state = self.state.lock();
+        if self.slave_selected(&state) {
+            Self::slave_miso(&state)
+        } else {
+            state.format().mask()
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Device
 // ---------------------------------------------------------------------------
@@ -2098,7 +2205,9 @@ impl Device for Stm32SpiH7 {
     }
 
     fn realize(&self, _ctx: &mut RealizeCtx<'_>) -> Result<()> {
-        // Nothing outward: `map` places the region and `wire` the pins.
+        if let Some(bus) = &self.slave_bus {
+            bus.attach(self.shared.cs, self.shared.clone())?;
+        }
         Ok(())
     }
 
@@ -2247,6 +2356,8 @@ impl Device for Stm32SpiH7 {
             self.shared
                 .delivery
                 .store(DELIVERY_UNKNOWN, Ordering::Relaxed);
+        } else {
+            self.shared.nss_wired.store(true, Ordering::Relaxed);
         }
         let sink = Arc::new(InputSink {
             shared: Arc::clone(&self.shared),
@@ -2378,7 +2489,7 @@ impl Instance for Stm32SpiH7 {}
 pub static CLASS: DeviceClass = DeviceClass {
     name: CLASS_NAME,
     version: STATE_VERSION,
-    summary: "STM32H7 SPI (RM0433 §50), or the U5's by `variant` (RM0456 §68), as a master: \
+    summary: "STM32H7 SPI (RM0433 §50), or the U5's by `variant` (RM0456 §68), as a master or transactional slave: \
               CR1/CR2/CFG1/CFG2, 8- or 16-byte \
               FIFOs with packed TXDR/RXDR access, 4-to-32-bit frames, FTHLV packets and \
               TXP/RXP/DXP, TSIZE/TSER with EOT/TXTF/TSERF, CSTART/CSUSP/MASRX, hardware \
@@ -2394,13 +2505,19 @@ pub static CLASS: DeviceClass = DeviceClass {
             name: "bus",
             kind: ValueKind::Str,
             required: false,
-            summary: "the named SPI bus this peripheral masters, for `transactional`",
+            summary: "the named SPI bus for `transactional`",
+        },
+        PropertySpec {
+            name: "slave",
+            kind: ValueKind::Bool,
+            required: false,
+            summary: "attach as a slave on the named transactional bus (default false)",
         },
         PropertySpec {
             name: "cs",
             kind: ValueKind::Uint,
             required: false,
-            summary: "which chip select on that bus the NSS output stands for (default 0)",
+            summary: "which chip select on that bus corresponds to NSS (default 0)",
         },
         PropertySpec {
             name: "fifo",
@@ -2447,6 +2564,7 @@ pub fn schema() -> ClassSchema {
                 .values(Link::NAMES),
         )
         .prop(PropSchema::new("bus", ValueKind::Str))
+        .prop(PropSchema::new("slave", ValueKind::Bool))
         .prop(PropSchema::new("cs", ValueKind::Uint).range(0, MAX_CHIP_SELECTS as u64 - 1))
         .prop(PropSchema::new("fifo", ValueKind::Uint).range(8, 16))
         .prop(PropSchema::new("variant", ValueKind::Str).values(Variant::NAMES))

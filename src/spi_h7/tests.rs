@@ -63,6 +63,10 @@ fn harness(fifo: u8) -> Harness {
         ChipSelect(0),
         fifo,
     );
+    ports(spi, bus)
+}
+
+fn ports(spi: Stm32SpiH7, bus: Arc<SpiBus>) -> Harness {
     let regs = match spi.region("regs").expect("the block").kind() {
         RegionKind::Io(ops) => Arc::clone(ops),
         _ => unreachable!("MMIO"),
@@ -605,6 +609,7 @@ fn properties_are_checked() {
     assert!(Stm32SpiH7::new(&bad).is_err());
     let no_bus = Props::new().with("link", Value::from("transactional"));
     assert!(Stm32SpiH7::new(&no_bus).is_err());
+    assert!(Stm32SpiH7::new(&ok.with("slave", Value::from(true))).is_err());
 }
 
 #[cfg(feature = "dev-flash-spinor")]
@@ -649,20 +654,10 @@ fn u5_with_echo(fifo: u8, bits: u8) -> (Harness, Arc<Echo>) {
         fifo,
         Variant::U5,
     );
-    let regs = match spi.region("regs").expect("the block").kind() {
-        RegionKind::Io(ops) => Arc::clone(ops),
-        _ => unreachable!("MMIO"),
-    };
     let echo = Echo::new(bits);
     bus.attach(ChipSelect(0), Arc::clone(&echo) as Arc<dyn SpiSlave>)
         .expect("cs0 is free");
-    let h = Harness {
-        spi,
-        regs,
-        bus,
-        now: ::core::cell::Cell::new(0),
-    };
-    (h, echo)
+    (ports(spi, bus), echo)
 }
 
 #[test]
@@ -771,4 +766,129 @@ fn a_u5_snapshot_carries_autocr() {
     assert_eq!(snapshot(&other.spi), bytes, "identical state");
     assert_eq!(other.read(AUTOCR), 0x0025_0000);
     assert_eq!(other.read(CFG1), 0xb000_0007);
+}
+
+fn slave() -> Harness {
+    let spi = Stm32SpiH7::with_bus(Link::Transactional, None, ChipSelect(1), 16);
+    let bus = Arc::new(SpiBus::new());
+    bus.attach(ChipSelect(1), spi.shared.clone()).unwrap();
+    bus.select(Some(ChipSelect(1)));
+    ports(spi, bus)
+}
+
+#[test]
+fn slave_requires_spe_clock_and_an_active_select() {
+    let h = slave();
+    let nss = Device::sink(&h.spi, pin::NSS_IN, &[WireId::new(1)]).unwrap();
+    nss.sink.set_level(WireId::new(1), nss.line, Level::Low);
+    h.write(CR2, 2);
+    assert_eq!(h.bus.transfer(0x10), 0xff, "SPE clear");
+    h.write(CFG2, CFG2_SSIOP);
+    h.write(CR1, CR1_SPE | CR1_CSTART);
+    h.write_bytes(TXDR, &[0x12, 0x34]);
+    assert_eq!(h.read(CR1), CR1_SPE, "no slave CSTART");
+    assert_eq!(h.bus.transfer(0x20), 0xff, "NSS inactive");
+    nss.sink.set_level(WireId::new(1), nss.line, Level::High);
+    let gate = Device::sink(&h.spi, gate::ENABLE_PIN, &[WireId::new(2)]).unwrap();
+    assert_eq!(h.bus.transfer(0x30), 0xff, "clock gated");
+    gate.sink.set_level(WireId::new(2), gate.line, Level::High);
+    assert_eq!(h.bus.peek(), 0x12);
+    assert_eq!(h.sr() >> 16, 2);
+    assert_eq!(h.bus.transfer(0x40), 0x12);
+    h.bus.select(None);
+    h.run(500);
+    assert_eq!(h.bus.transfer(0x50), u32::MAX);
+    h.bus.select(Some(ChipSelect(1)));
+    assert_eq!(h.sr() >> 16, 1);
+    assert_eq!(h.bus.transfer(0x60), 0x34);
+    assert_eq!(h.bus.transfer(0x70), 0xff, "past TSIZE");
+    assert_eq!(h.read_n(RXDR, 2), [0x40, 0x60]);
+    assert_eq!(h.sr() & (SR_EOT | SR_UDR | SR_OVR), SR_EOT);
+}
+
+#[test]
+fn software_selected_receiver_does_not_underrun_but_can_overrun() {
+    let h = slave();
+    h.write(CFG2, CFG2_SSM | (COMM_RX << CFG2_COMM_SHIFT));
+    h.write(CFG1, 15 | CFG1_RXDMAEN);
+    h.write(IER, SR_OVR | SR_UDR);
+    h.write(CR1, CR1_SPE | CR1_SSI);
+    assert_eq!(h.bus.transfer(0xbeef), 0xffff);
+    assert_eq!(h.spi.dma_requesting(), (false, false));
+    h.write(CR1, CR1_SPE);
+    for i in 1..=8 {
+        assert_eq!(h.bus.transfer(0x1000 + i), 0xffff);
+    }
+    assert_eq!(h.spi.dma_requesting(), (true, false));
+    assert!(!h.spi.irq_asserted());
+    h.bus.transfer(0x9999);
+    assert!(h.spi.irq_asserted());
+    assert_eq!(h.sr() & (SR_OVR | SR_UDR), SR_OVR);
+    assert_eq!(h.read(RXDR), 0x1002_1001);
+    h.bus.transfer(0xaaaa); // lost until OVRC
+    h.write(IFCR, SR_OVR);
+    assert!(!h.spi.irq_asserted());
+    h.bus.transfer(0xbbbb);
+    for first in [3, 5, 7] {
+        assert_eq!(h.read(RXDR), 0x1001_1000 + first * 0x10001);
+    }
+    assert_eq!(h.read(RXDR), 0xbbbb);
+}
+
+#[test]
+fn slave_underrun_pattern_and_interrupt_follow_udrcfg_and_udrc() {
+    for (mode, pattern) in [(0, 0xae), (CFG1_UDRCFG_RX, 0x52), (CFG1_UDRCFG_TX, 0x11)] {
+        let h = slave();
+        h.write(UDRDR, 0xae);
+        h.write(CFG1, 7 | mode | CFG1_TXDMAEN);
+        h.write(IER, SR_UDR);
+        h.write(CR2, 4);
+        h.write(CR1, CR1_SPE);
+        h.write_bytes(TXDR, &[0x11]);
+        assert_eq!(h.bus.transfer(0x52), 0x11);
+        assert_eq!(h.bus.peek(), pattern);
+        assert!(!h.spi.irq_asserted(), "peek does not underrun");
+        assert_eq!(h.bus.transfer(0x62), pattern);
+        assert!(h.spi.irq_asserted());
+        assert_eq!(h.sr() >> 16, 2);
+        h.write_bytes(TXDR, &[0x22]);
+        assert_eq!(
+            h.bus.transfer(0x72),
+            match mode {
+                CFG1_UDRCFG_RX => 0x62,
+                CFG1_UDRCFG_TX => 0x22,
+                _ => 0xae,
+            }
+        );
+        h.write(IFCR, SR_UDR);
+        assert!(!h.spi.irq_asserted());
+        assert_eq!(h.bus.transfer(0x82), 0x22, "resumes queued data");
+        assert_eq!(h.sr() & (SR_EOT | SR_TXTF | SR_UDR), SR_EOT);
+        assert_eq!(h.spi.dma_requesting(), (false, false));
+        assert_eq!(h.read(RXDR), 0x8272_6252);
+    }
+}
+
+#[test]
+fn slave_snapshot_preserves_the_transfer_and_the_last_received_pattern() {
+    let h = slave();
+    h.write(CFG1, 7 | CFG1_UDRCFG_RX);
+    h.write(CR2, (2 << 16) | 1);
+    h.write(CR1, CR1_SPE);
+    h.write_bytes(TXDR, &[0x42, 0x43]);
+    assert_eq!(h.bus.transfer(0x12), 0x42);
+    assert_ne!(h.sr() & SR_TSERF, 0);
+    assert_eq!(h.sr() >> 16, 2);
+    let bytes = snapshot(&h.spi);
+    let other = slave();
+    restore(&other.spi, &bytes);
+    other.bus.restore_select(Some(ChipSelect(1)));
+    for spi in [&h, &other] {
+        assert_eq!(spi.read(UDRDR), 0x12);
+        assert_eq!(spi.bus.transfer(0x34), 0x43);
+        assert_eq!(spi.bus.transfer(0x56), 0x34);
+        assert_eq!(spi.read(RXDR), 0x0056_3412);
+        assert_ne!(spi.sr() & SR_EOT, 0);
+    }
+    assert_eq!(snapshot(&h.spi), snapshot(&other.spi));
 }
