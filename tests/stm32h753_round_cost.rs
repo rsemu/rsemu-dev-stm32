@@ -173,7 +173,7 @@ fn source() -> String {
     text
 }
 
-fn boot(engine: &str) -> Machine {
+fn boot(engine: &str, polling: bool) -> Machine {
     // `RSEMU_EVERY_ROUND=1` measures the same board with every lazily
     // advanced device caught up at every round's close, the cost
     // `Device::quiet_between_events` saves.
@@ -181,11 +181,7 @@ fn boot(engine: &str) -> Machine {
     let per_edge = std::env::var_os("RSEMU_PER_EDGE").is_some();
     // `RSEMU_ROUND_FW=poll` runs the NOR-polling firmware
     // ([`POLL_CODE`]) instead of the DMA-driven one.
-    let image = if std::env::var("RSEMU_ROUND_FW").is_ok_and(|v| v == "poll") {
-        poll_firmware()
-    } else {
-        firmware()
-    };
+    let image = if polling { poll_firmware() } else { firmware() };
     boot_image(
         engine,
         per_edge,
@@ -301,13 +297,14 @@ const ENGINES: &[&str] = if cfg!(all(feature = "cpu-arm-v7m-lift", feature = "ji
 };
 
 /// The devices whose events ended the most rounds, by name.
-fn round_ends(m: &Machine) -> (u64, Vec<(String, u64)>) {
+fn round_ends(m: &Machine, before: &[u64]) -> (u64, Vec<(String, u64)>) {
     let (rounds, ends) = m.scheduler().round_stats();
     let mut named: Vec<(String, u64)> = m
         .devices()
         .iter()
         .filter_map(|d| {
-            let n = *ends.get(d.lazy()?.index())?;
+            let index = d.lazy()?.index();
+            let n = ends.get(index)? - before.get(index).copied().unwrap_or_default();
             (n > 0).then(|| (d.path().to_owned(), n))
         })
         .collect();
@@ -325,9 +322,18 @@ fn host_time() {
     let guest_ms: u64 = std::env::var("RSEMU_ROUND_MS")
         .ok()
         .and_then(|v| v.parse().ok())
+        .filter(|&ms| ms > 0)
         .unwrap_or(20);
+    let polling = std::env::var("RSEMU_ROUND_FW").is_ok_and(|v| v == "poll");
+    // OUT[2] in the polling firmware is a rolling digest. Its status
+    // transaction count is at OUT[3].
+    let (counter, unit) = if polling {
+        (OUT + 12, "NOR status polls")
+    } else {
+        (OUT + 8, "I2C bytes")
+    };
     for &engine in ENGINES {
-        let mut m = boot(engine);
+        let mut m = boot(engine, polling);
         m.run_for(GlobalTime::from_nanos(2_000_000))
             .expect("it boots");
         // What a round's close catches up every time, quiet or not
@@ -342,21 +348,24 @@ fn host_time() {
             "{engine}: {} lazy devices caught up every round: {every:?}",
             every.len()
         );
-        let (rounds0, _) = m.scheduler().round_stats();
+        let (rounds0, ends0) = m.scheduler().round_stats();
+        let ends0 = ends0.to_vec();
         let passes0 = peek(&m, OUT);
+        let irqs0 = peek(&m, OUT + 4);
+        let count0 = peek(&m, counter);
         let start = std::time::Instant::now();
         m.run_for(GlobalTime::from_nanos(guest_ms * 1_000_000))
             .expect("it runs");
         let took = start.elapsed();
-        let (rounds, ends) = round_ends(&m);
+        let (rounds, ends) = round_ends(&m, &ends0);
         eprintln!(
             "{engine}: {guest_ms} ms in {took:?} ({:.3} s per 100 ms), {} rounds/ms, \
-             {} passes, {} timer irqs, {} i2c bytes; round ends {ends:?}",
+             {} passes, {} timer irqs, {} {unit}; round ends {ends:?}",
             took.as_secs_f64() * 100.0 / guest_ms as f64,
             (rounds - rounds0) / guest_ms,
             peek(&m, OUT) - passes0,
-            peek(&m, OUT + 4),
-            peek(&m, OUT + 8),
+            peek(&m, OUT + 4) - irqs0,
+            peek(&m, counter) - count0,
         );
     }
 }
@@ -714,7 +723,7 @@ fn positions(state: &MachineState) -> Vec<&[u8]> {
 
 /// How many rounds a device ended, by path.
 fn ended_by(m: &Machine, path: &str) -> u64 {
-    round_ends(m)
+    round_ends(m, &[])
         .1
         .iter()
         .find(|(p, _)| p == path)
