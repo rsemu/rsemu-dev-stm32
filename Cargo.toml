@@ -37,7 +37,7 @@ exclude = [
 rsemu-core = { version = "0.2", default-features = false }
 rsemu-bus = { version = "0.2", default-features = false }
 rsemu-cpu-riscv = { version = "0.2", default-features = false, optional = true }
-rsemu-cpu-arm = { version = "0.3", default-features = false, optional = true }
+rsemu-cpu-arm = { version = "0.4", default-features = false, optional = true }
 rsemu-dev-storage = { version = "0.2", default-features = false, optional = true }
 rsemu-dev-display = { version = "0.2", default-features = false, optional = true }
 rsemu-dev-periph = { version = "0.2", default-features = false, optional = true }
@@ -48,7 +48,7 @@ purecrypto = { version = "0.10", default-features = false, features = ["hash", "
 [dev-dependencies]
 rsemu-ir = { version = "0.2" }
 rsemu-jit = { version = "0.2" }
-rsemu-cpu-arm = { version = "0.3", features = ["test-support", "cpu-arm-v7m"] }
+rsemu-cpu-arm = { version = "0.4", features = ["test-support", "cpu-arm-v7m"] }
 # The families the integration tests' boards place beside an STM32 (see
 # tests/common/mod.rs): the RISC-V hart the peripheral-only test boards drive
 # a block from, the SD cards, SPI NOR, PSRAM and DfuSe images, the panels,
