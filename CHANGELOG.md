@@ -10,6 +10,13 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.3](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.2...v0.3.3) - 2026-12-14
+
+### Fixed
+
+- *(dev-stm32)* wire the U5G9 OTG_HS core to its embedded PHY
+- *(dev-stm32)* keep the U5 generator in sync with the LTDC template
+- *(dev-stm32)* apply live TZSC attributes to LTDC transfer probes
 ## [0.3.2](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.1...v0.3.2) - 2026-12-13
 
 ### Other
