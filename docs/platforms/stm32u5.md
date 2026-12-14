@@ -131,6 +131,19 @@ rsemu run stm32u5g9-tz --media firmware=secure.bin
   events are 115–117 and 118–120 respectively (RM0456 Table 137).
   `st.dbgmcu` exposes both SMBus timeout freeze outputs, though the I2C
   model does not count timeouts.
+- **USB OTG_HS** (`usb.dwc2`, `variant = "u5hs"`) at `0x42040000`,
+  IRQ 73, behind GTZC1. The object keeps its name `otgfs` and bus `usb`.
+  The core has 16 host channels, 9 endpoints, 4 KiB of FIFO and `CID`
+  `0x5000` (RM0456 §73). The model uses ST's HAL 3.10a `GSNPSID`
+  (`0x4f54310a`), which the manual omits.
+
+  The core uses `RCC_AHB2ENR1.OTGEN` (bit 14). Its embedded PHY needs
+  both `OTGHSPHYEN` (bit 15) and `SYSCFG_OTGHSPHYCR.EN` (§15.2.3). In
+  forced device mode with `DCTL.SDIS` clear, the pull-up follows the
+  B-session. Enable sensing with `GCCFG.VBDEN` or set `GCCFG.VBVALOVEN`
+  (bit 24, also named `VBVALEXTOEN`) to supply the level in `VBVALOVAL`
+  (bit 23, §73.14.18). The model uses full-speed FIFO transfers and a
+  fixed 48 MHz domain. It omits USB DMA, analog PHY tuning and PLL timing.
 - **The graphics blocks**, each a securable peripheral behind GTZC1
   (RM0456 Table 4):
 
@@ -144,13 +157,11 @@ rsemu run stm32u5g9-tz --media firmware=secure.bin
 | JPEG codec | `st.jpeg` | at `0x4002A000`, `JPEG_IRQn` = 140, `RCC_AHB1ENR.JPEGEN` (bit 15): the H7's codec as its `u5` variant (`src/jpeg.rs`); RM0456 §46 gives the U5F9/U5G9's the same register map (`JPEG_TypeDef`), FIFOs and signals. Its input-FIFO request (`IFTF` with `IDMAEN`) is GPDMA1 request 124, `jpeg_rx_dma`, and its output-FIFO request (`OFTF` with `ODMAEN`) request 125, `jpeg_tx_dma` (RM0456 Table 137); the `jpeg_*_trg` GPDMA triggers are not wired, as no trigger is. Encoding is not modelled. Behind `SECCFGR3` bit 28 |
 | DCACHE2 | `st.icache`, `variant = "dcache"` | at `0x40031800`, `DCACHE2_IRQn` = 138, `RCC_AHB1ENR.DCACHE2EN` (bit 21): DCACHE1's control block, no caching. Behind `SECCFGR3` bit 27 |
 
-Not modelled on `stm32u5g9-tz`, beyond the U585's list: **USB is OTG_HS** on
-this die (with its embedded PHY); the model at `0x42040000` and vector 73
-is the U585's OTG_FS core and identifies as one. GFXTIM, HSPI1, the SAIs,
-USART6, SDMMC2 and the U5G9's other additions are not there (their
-TZSC bits are). GPU2D command execution, above. The LTDC's and DSI's clocks
-are fixed domains, not derived from PLL3 and the D-PHY PLL. The TZSC's sixth
-watermark pair (`MPCWM6`, for HSPI1) reads zero. `RCC_AHB2ENR2.SRAM5EN`/
+Further omissions on `stm32u5g9-tz` include GFXTIM, HSPI1, the SAIs,
+USART6 and SDMMC2. Their TZSC bits are present. The LTDC and DSI clocks
+use fixed domains. PLL3 and the D-PHY PLL do not set their frequencies.
+The TZSC's sixth watermark pair (`MPCWM6`, for HSPI1) reads zero.
+`RCC_AHB2ENR2.SRAM5EN`/
 `SRAM6EN` do not gate SRAM5/6.
 
 ## What `TZEN = 1` leaves out
@@ -302,7 +313,9 @@ block, exactly as on the silicon. `tests/stm32u5_board.rs` proves it.
   adapted command mode refresh. The panel's picture is checked pixel by
   pixel and by hash, and the running board's snapshot restores to the same
   state hash. `src/gfxmmu/tests.rs` has RM0456 §21.4.2's worked
-  example.
+  example. A second image brings up OTG_HS with VBUS sensing disabled,
+  restores the connection from a snapshot and sees IRQ 73 when the host
+  resets the port. Disabling either PHY input detaches the device.
 - `tests/stm32u5_hal.rs` — **ST's own HAL**, built by
   `scripts/fetch-testdata.sh stm32u5-hal` from pinned commits with
   `arm-none-eabi-gcc` and our app in `tests/fixtures/stm32u5-hal/`. It runs

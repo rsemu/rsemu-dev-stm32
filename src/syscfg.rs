@@ -165,7 +165,7 @@
 //! | `0x20` | `CCVR` | reads zero: the cells' own codes are not computed |
 //! | `0x24` | `CCCR` | `PCCx`/`NCCx`, reset `0x7878` (`0x78_7878` on the U5G9) |
 //! | `0x2c` | `RSSCMDR` | `RSSCMD[15:0]`, kept across a system reset |
-//! | `0x74` | `OTGHSPHYCR` | U5G9 only: `EN`, `PDCTRL`, `CLKSEL`, storage |
+//! | `0x74` | `OTGHSPHYCR` | U5G9 only: `EN` drives `otghsphyen`, `PDCTRL` and `CLKSEL` are storage |
 //! | `0x7c` | `OTGHSPHYTUNER2` | U5G9 only: reset `0x81CD_06B2`, storage |
 //!
 //! The U5G9 adds the third, HSPI, compensation cell (`EN3`/`CS3`/`RDY3`,
@@ -554,6 +554,8 @@ const MEM_MODE_MASK: u32 = 0x7;
 
 /// The pin `CFGR1.FWDIS` is published on, for a firewall to watch.
 const FWDIS_PIN: &str = "fwdis";
+/// U5G9 OTG_HS PHY enable, independent of the PHY clock (RM0456 §15.2.3).
+const OTGHS_PHY_EN_PIN: &str = "otghsphyen";
 
 /// The inputs that decide `MEM_MODE` out of reset, bit 0 and bit 1:
 /// `mem-mode0` and `mem-mode1`.
@@ -892,8 +894,9 @@ struct Registers {
     out: Mutex<[Option<WireSource>; LINES as usize]>,
     /// What `MEMRMP` points at address zero.
     boot: Arc<BootAlias>,
-    /// `CFGR1.FWDIS`, as a level a firewall can watch.
-    fwdis_out: Mutex<Option<WireSource>>,
+    /// A single control output on either part. An L4 drives the firewall,
+    /// a U5G9 drives the embedded USB PHY.
+    control_out: Mutex<Option<WireSource>>,
     /// `RCC_APB2ENR.SYSCFGEN` and `RCC_APB2RSTR.SYSCFGRST`, as a board's wires
     /// deliver them.
     gate: ClockGate,
@@ -1063,7 +1066,11 @@ impl Registers {
             0x1c => state.u5.cccsr = value & if g9 { U5G9_CCCSR_RW } else { U5_CCCSR_RW },
             0x24 => state.u5.cccr = value & if g9 { U5G9_CCCR_MASK } else { U5_CCCR_MASK },
             0x2c => state.u5.rsscmdr = value & U5_RSSCMDR_MASK,
-            0x74 => state.u5.otghsphycr = value & U5G9_OTGHSPHYCR_MASK,
+            0x74 => {
+                state.u5.otghsphycr = value & U5G9_OTGHSPHYCR_MASK;
+                drop(state);
+                self.drive_control();
+            }
             0x7c => {
                 state.u5.otghsphytuner2 =
                     (U5G9_TUNER2_RESET & !U5G9_TUNER2_MASK) | (value & U5G9_TUNER2_MASK);
@@ -1117,21 +1124,21 @@ impl Registers {
         }
     }
 
-    /// Republish `FWDIS` on its pin.
-    ///
-    /// The level **is** the bit: high is the reset value and means the
-    /// firewall is off. A level on a wire rather than an export because that
-    /// is what it is on the die, and because a snapshot then restores it the
-    /// way every other wire is restored (`ROADMAP.md` §4.3).
-    fn drive_fwdis(&self) {
-        let (source, high) = {
-            let source = self.fwdis_out.lock().clone();
-            let state = self.state.lock();
-            (source, state.cfgr1 & CFGR1_FWDIS != 0)
+    /// Publish the level after dropping both locks. A restored machine
+    /// reconstructs the consuming device's input from this same wire.
+    fn drive_control(&self) {
+        let Some(source) = self.control_out.lock().clone() else {
+            return;
         };
-        if let Some(source) = source {
-            source.set(Level::from_bool(high));
-        }
+        let high = {
+            let state = self.state.lock();
+            match self.variant {
+                Variant::L4 => state.cfgr1 & CFGR1_FWDIS != 0,
+                Variant::U5g9 => state.u5.otghsphycr & 1 != 0,
+                _ => return,
+            }
+        };
+        source.set(Level::from_bool(high));
     }
 
     /// Republish every line output from whatever the state now says.
@@ -1295,7 +1302,7 @@ impl Registers {
                     // the re-entrancy contract asks: a firewall told `FWDIS`
                     // has gone low starts judging accesses immediately.
                     drop(state);
-                    self.drive_fwdis();
+                    self.drive_control();
                     return false;
                 }
             }
@@ -1368,7 +1375,7 @@ impl Gated for Registers {
             state.memrmp
         };
         self.boot.select(memrmp & MEM_MODE_MASK);
-        self.drive_fwdis();
+        self.drive_control();
         self.refresh();
     }
 }
@@ -1424,8 +1431,6 @@ impl MemOps for Registers {
         }
         let value = u32::from_le_bytes([*a, *b, *c, *d]);
         if self.variant.is_u5() {
-            // No line and no window hangs off a U5's block: nothing to
-            // republish.
             self.u5_write(offset & !3, value, self.who(attrs));
             return Ok(());
         }
@@ -1630,7 +1635,7 @@ impl Syscfg {
             tzen,
             out: Mutex::with_rank(LockRank::WIRE, [const { None }; LINES as usize]),
             boot: Arc::clone(&boot),
-            fwdis_out: Mutex::with_rank(LockRank::WIRE, None),
+            control_out: Mutex::with_rank(LockRank::WIRE, None),
             gate: ClockGate::new(),
             port_pins: Mutex::with_rank(LockRank::LEAF, Vec::new()),
             boot_mode: AtomicU64::new(0),
@@ -1805,7 +1810,7 @@ impl Device for Syscfg {
         // The BOOT pins decide what is at zero out of reset, so the window goes
         // back with the register.
         self.regs.boot.select(memrmp & MEM_MODE_MASK);
-        self.regs.drive_fwdis();
+        self.regs.drive_control();
         self.regs.refresh();
     }
 
@@ -1942,7 +1947,7 @@ impl Device for Syscfg {
         // The window is derived state and is never in the chunk: it is
         // recomputed from the `MEMRMP` that just came back.
         self.regs.boot.select(state.memrmp & MEM_MODE_MASK);
-        self.regs.drive_fwdis();
+        self.regs.drive_control();
         self.regs.refresh();
         Ok(())
     }
@@ -1956,23 +1961,27 @@ impl Device for Syscfg {
     }
 
     fn connect(&self, port: &str, source: WireSource) -> Result<()> {
-        if port == FWDIS_PIN {
-            if self.regs.variant != Variant::L4 {
+        if matches!(port, FWDIS_PIN | OTGHS_PHY_EN_PIN) {
+            if !matches!(
+                (port, self.regs.variant),
+                (FWDIS_PIN, Variant::L4) | (OTGHS_PHY_EN_PIN, Variant::U5g9)
+            ) {
                 return Err(Error::Config {
                     at: port.to_string(),
                     message: String::from(
-                        "`fwdis` is `CFGR1`'s bit 0, and an F4 has `PMC` there and no firewall to \
-                         switch on",
+                        "`fwdis` requires an L4 and `otghsphyen` requires a U5G9",
                     ),
                 });
             }
-            *self.regs.fwdis_out.lock() = Some(source);
-            self.regs.drive_fwdis();
+            *self.regs.control_out.lock() = Some(source);
+            self.regs.drive_control();
             return Ok(());
         }
         let n = port_index(port, "exti", LINES).ok_or_else(|| Error::Config {
             at: port.to_string(),
-            message: String::from("a SYSCFG drives `exti0`…`exti15` and, on an L4, `fwdis`"),
+            message: String::from(
+                "a SYSCFG drives `exti0`…`exti15`, `fwdis` (L4) or `otghsphyen` (U5G9)",
+            ),
         })?;
         self.regs.out.lock()[n as usize] = Some(source);
         self.regs.refresh();
@@ -1984,8 +1993,8 @@ impl Device for Syscfg {
         // here: a line pointed at a pin that is already high comes up high.
         if port_index(port, "exti", LINES).is_some() {
             self.regs.refresh();
-        } else if port == FWDIS_PIN {
-            self.regs.drive_fwdis();
+        } else if matches!(port, FWDIS_PIN | OTGHS_PHY_EN_PIN) {
+            self.regs.drive_control();
         }
     }
 
@@ -2141,6 +2150,7 @@ pub fn schema() -> ClassSchema {
         .region("boot")
         .port_bank("exti", PortDir::Out, LINES)
         .port(FWDIS_PIN, PortDir::Out)
+        .port(OTGHS_PHY_EN_PIN, PortDir::Out)
         // What `MEM_MODE` is out of reset, from the board's boot decoder.
         .port_bank(MEM_MODE_PIN, PortDir::In, 2);
     // One bank per port letter. The schema declares every letter the widest

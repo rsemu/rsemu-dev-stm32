@@ -272,13 +272,14 @@ def header_g9(name, p):
 #   124/125; DCACHE2 (0x40031800), the GPU2D's data cache, as DCACHE1.
 # * **DBGMCU_IDCODE.DEV_ID** is 0x476 (RM0456 §75.12.4) and FLASH_SIZE
 #   reads 4096.
-# * **USB** is OTG_HS on this die; the model is the U585's OTG_FS core at
-#   the same address and vector, with the full-speed core's identity.
+# * **USB** is OTG_HS with the embedded PHY (RM0456 §73). Its board
+#   object keeps the name `otgfs` for existing board fragments. Transfers
+#   use the FIFOs at full speed. PHY tuning and DMA are not modelled.
 # * **GPIOJ** (0x42022400, RCC_AHB2ENR1.GPIOJEN bit 9), which the larger
 #   packages bond, and EXTI's mux with it (`ports = 10`).
 # * **SYSCFG** is `variant = "u5g9"`: the HSPI I/O compensation cell,
 #   CFGR1's ENDCAP and SRAMCACHED, and the OTG_HS PHY registers
-#   (RM0456 §15.3.12-13), which are storage.
+#   (RM0456 §15.3.12-13). OTGHSPHYCR.EN enables the transceiver.
 """
 
 
@@ -543,10 +544,16 @@ def body(name, p):
     for n, clk, fifo in (("spi1", "pclk2", 16), ("spi2", "pclk1", 16), ("spi3", "pclk3", 8)):
         w(f"  object {n} \"stm32.spi-h7\" {{ clock = {clk}, variant = \"u5\", fifo = {fifo}, link = \"transactional\", bus = \"{n}\" }}")
     w("")
-    w("  # USB OTG_FS (RM0456 §72): the DWC2 core in the U5's revision -- twelve")
-    w("  # host channels, six endpoints, 1.25 KiB of FIFO, CID 0x3000 -- on the")
-    w("  # named bus `usb`, its 48 MHz a fixed domain (HSI48).")
-    w("  object otgfs \"usb.dwc2\" { clock = hse * 48000000 / hse-hz, bus = \"usb\", variant = \"u5\" }")
+    if g9:
+        w("  # USB OTG_HS (RM0456 §73), 16 host channels, 9 endpoints, 4 KiB")
+        w("  # of FIFO and CID 0x5000. The bus runs at full speed on a fixed")
+        w("  # 48 MHz domain. RCC and SYSCFG control the embedded PHY below.")
+        w('  object otgfs "usb.dwc2" { clock = hse * 48000000 / hse-hz, bus = "usb", variant = "u5hs" }')
+    else:
+        w("  # USB OTG_FS (RM0456 §72): the DWC2 core in the U5's revision -- twelve")
+        w("  # host channels, six endpoints, 1.25 KiB of FIFO, CID 0x3000 -- on the")
+        w("  # named bus `usb`, its 48 MHz a fixed domain (HSI48).")
+        w("  object otgfs \"usb.dwc2\" { clock = hse * 48000000 / hse-hz, bus = \"usb\", variant = \"u5\" }")
     w("  # TAMP (RM0456 §64): the backup registers and tamper detection the U5's")
     w("  # RTC no longer carries, in the backup domain. TAMP_IN1 is PC13")
     w("  # (§63.3.3); the other tamper pins are the board's to wire.")
@@ -751,7 +758,7 @@ def body(name, p):
         maps.append(("ahb2-base + 0xa0400", "0x330", "hash"))
         maps.append(("ahb2-base + 0xa0c00", "0x400", "saes"))
         maps.append(("ahb2-base + 0xa2000", "0x2000", "pka"))
-    maps.append(("ahb2-base + 0x20000", "256K", "otgfs"))
+    maps.append(("ahb2-base + 0x20000", "128K" if g9 else "256K", "otgfs"))
     maps.append(("ahb2-base + 0xb0400", "0x120", "fmc"))
     maps.append(("ahb2-base + 0xa8000", "0x400", "sdmmc1"))
     maps += [
@@ -830,7 +837,7 @@ def body(name, p):
         ("i2c3.er", 89, "I2C3_ER"),
         ("i2c4.er", 100, "I2C4_ER"),
         ("i2c4.ev", 101, "I2C4_EV"),
-        ("otgfs.irq", 73, "OTG_FS"),
+        ("otgfs.irq", 73, "OTG_HS" if g9 else "OTG_FS"),
         ("crs.irq", 74, "CRS"),
         ("spi1.irq", 59, "SPI1"),
         ("spi2.irq", 60, "SPI2"),
@@ -1009,6 +1016,9 @@ def body(name, p):
         # PWR has no reset bit in AHB3RSTR.
         if dev not in ("pwr", "rtc", "tamp"):
             w(f"  wire rcc.{rst}{bit:<2} -> {dev}.reset")
+    if g9:
+        w("  wire rcc.ahb2en15     -> otgfs.phy-clock")
+        w("  wire syscfg.otghsphyen -> otgfs.phy-enable")
     w("")
     w("  # Backup-domain write protection: PWR_DBPR.DBP unlocks RCC_BDCR.")
     w("  wire pwr.dbp -> rcc.dbp")

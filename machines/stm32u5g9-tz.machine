@@ -47,13 +47,14 @@
 #   124/125; DCACHE2 (0x40031800), the GPU2D's data cache, as DCACHE1.
 # * **DBGMCU_IDCODE.DEV_ID** is 0x476 (RM0456 §75.12.4) and FLASH_SIZE
 #   reads 4096.
-# * **USB** is OTG_HS on this die; the model is the U585's OTG_FS core at
-#   the same address and vector, with the full-speed core's identity.
+# * **USB** is OTG_HS with the embedded PHY (RM0456 §73). Its board
+#   object keeps the name `otgfs` for existing board fragments. Transfers
+#   use the FIFOs at full speed. PHY tuning and DMA are not modelled.
 # * **GPIOJ** (0x42022400, RCC_AHB2ENR1.GPIOJEN bit 9), which the larger
 #   packages bond, and EXTI's mux with it (`ports = 10`).
 # * **SYSCFG** is `variant = "u5g9"`: the HSPI I/O compensation cell,
 #   CFGR1's ENDCAP and SRAMCACHED, and the OTG_HS PHY registers
-#   (RM0456 §15.3.12-13), which are storage.
+#   (RM0456 §15.3.12-13). OTGHSPHYCR.EN enables the transceiver.
 
 machine "stm32u5g9-tz" {
   param console = "console"     # USART1 — the ST-LINK virtual COM port
@@ -277,10 +278,10 @@ machine "stm32u5g9-tz" {
   object spi2 "stm32.spi-h7" { clock = pclk1, variant = "u5", fifo = 16, link = "transactional", bus = "spi2" }
   object spi3 "stm32.spi-h7" { clock = pclk3, variant = "u5", fifo = 8, link = "transactional", bus = "spi3" }
 
-  # USB OTG_FS (RM0456 §72): the DWC2 core in the U5's revision -- twelve
-  # host channels, six endpoints, 1.25 KiB of FIFO, CID 0x3000 -- on the
-  # named bus `usb`, its 48 MHz a fixed domain (HSI48).
-  object otgfs "usb.dwc2" { clock = hse * 48000000 / hse-hz, bus = "usb", variant = "u5" }
+  # USB OTG_HS (RM0456 §73), 16 host channels, 9 endpoints, 4 KiB
+  # of FIFO and CID 0x5000. The bus runs at full speed on a fixed
+  # 48 MHz domain. RCC and SYSCFG control the embedded PHY below.
+  object otgfs "usb.dwc2" { clock = hse * 48000000 / hse-hz, bus = "usb", variant = "u5hs" }
   # TAMP (RM0456 §64): the backup registers and tamper detection the U5's
   # RTC no longer carries, in the backup domain. TAMP_IN1 is PC13
   # (§63.3.3); the other tamper pins are the board's to wire.
@@ -504,8 +505,8 @@ machine "stm32u5g9-tz" {
   map mem ahb2-base + 0xa0c00 + 0x10000000  size 0x400  = gtzc1.saes
   map mem ahb2-base + 0xa2000               size 0x2000 = gtzc1.pka
   map mem ahb2-base + 0xa2000 + 0x10000000  size 0x2000 = gtzc1.pka
-  map mem ahb2-base + 0x20000               size 256K   = gtzc1.otg
-  map mem ahb2-base + 0x20000 + 0x10000000  size 256K   = gtzc1.otg
+  map mem ahb2-base + 0x20000               size 128K   = gtzc1.otg
+  map mem ahb2-base + 0x20000 + 0x10000000  size 128K   = gtzc1.otg
   map mem ahb2-base + 0xb0400               size 0x120  = gtzc1.fmc
   map mem ahb2-base + 0xb0400 + 0x10000000  size 0x120  = gtzc1.fmc
   map mem 0x60000000                        size 256M   = fmc.bank1
@@ -590,7 +591,7 @@ machine "stm32u5g9-tz" {
   wire tim15.irq     -> cpu.irq69   # TIM15
   wire tim16.irq     -> cpu.irq70   # TIM16
   wire tim17.irq     -> cpu.irq71   # TIM17
-  wire otgfs.irq     -> cpu.irq73   # OTG_FS
+  wire otgfs.irq     -> cpu.irq73   # OTG_HS
   wire crs.irq       -> cpu.irq74   # CRS
   wire fmc.irq       -> cpu.irq75   # FMC
   wire sdmmc1.irq    -> cpu.irq78   # SDMMC1
@@ -859,6 +860,8 @@ machine "stm32u5g9-tz" {
   wire rcc.apb3en21 -> tamp.enable
   wire rcc.ahb2enb0  -> fmc.enable
   wire rcc.ahb2rstb0  -> fmc.reset
+  wire rcc.ahb2en15     -> otgfs.phy-clock
+  wire syscfg.otghsphyen -> otgfs.phy-enable
 
   # Backup-domain write protection: PWR_DBPR.DBP unlocks RCC_BDCR.
   wire pwr.dbp -> rcc.dbp

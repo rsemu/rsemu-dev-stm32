@@ -630,3 +630,93 @@ fn syscfg_and_gpioj_answer_at_their_secure_aliases() {
     write(GPIOJ_S + 0x18, 1 << 16, s); // and low again
     assert_eq!(get(GPIOJ_S + 0x10, s).map(|v| v & 1), Some(0));
 }
+
+#[test]
+fn otg_hs_attaches_on_the_embedded_phy_and_restores_its_pull_up() {
+    use rsemu_bus::usb::{Speed, buses};
+
+    const OTG: u32 = 0x4204_0000;
+    const PHYCR: u32 = SYSCFG_S + 0x74;
+    const OTGEN: u32 = 1 << 14;
+    const PHYEN: u32 = 1 << 15;
+    const SESSION: u32 = (1 << 24) | (1 << 23);
+    const RCC_APB3RSTR: u32 = 0x4602_0c80;
+
+    // Same order as the report in rsemu/rsemu#270. The PHY is enabled
+    // before its clock. No OTG_FS PWRDWN bit is set.
+    let mut code = Vec::new();
+    store(&mut code, RCC_APB3ENR, 1 << 1);
+    store(&mut code, PHYCR, 0x2d);
+    store(&mut code, RCC_AHB2ENR1, OTGEN | PHYEN);
+    store(&mut code, OTG + 0x0c, 0x1400);
+    store(&mut code, OTG + 0x10, 1);
+    record(&mut code, OTG + 0x10, 0);
+    store(&mut code, OTG + 0x0c, 0x4000_1400);
+    store(&mut code, OTG + 0x804, 2);
+    store(&mut code, OTG + 0x38, 0);
+    store(&mut code, OTG + 0x38, 1 << 24);
+    store(&mut code, OTG + 0x38, SESSION);
+    record(&mut code, OTG + 0x38, 4);
+    record(&mut code, OTG + 0x40, 8);
+    store(&mut code, OTG + 0x18, 3 << 12); // USBRST and ENUMDNE
+    store(&mut code, OTG + 0x08, 1); // global interrupt enable
+    store(&mut code, OTG + 0x804, 0);
+    // Wait for USBRST from the host and sample IRQ 73 at NVIC_ISPR2.
+    mov32(&mut code, 0, OTG + 0x14);
+    code.extend([ldr_imm(6, 0, 0), 0x04f6, 0xd5fc]); // LSLS r6,r6,#19; BPL
+    record(&mut code, 0xe000_e208, 12);
+    code.push(0xe7fe);
+
+    let board = || {
+        let mut options = catalog::build_options().unwrap();
+        options.realize.media.insert("firmware", image(&code));
+        let registry = catalog::registry().unwrap();
+        let entry = catalog::machine(BOARD).unwrap();
+        let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options).unwrap();
+        let bus = buses::get(&options.realize.hosts, "usb").unwrap().unwrap();
+        (m, bus)
+    };
+    let (mut m, bus) = board();
+    assert!(!bus.connected(0));
+    m.run_for(GlobalTime::from_nanos(1_000_000)).unwrap();
+    assert_eq!(peek(&m, OUT), Some(1 << 31), "AHBIDL after soft reset");
+    assert_eq!(peek(&m, OUT + 4), Some(SESSION.into()));
+    assert_eq!(peek(&m, OUT + 8), Some(0x4f54_310a));
+    assert_eq!(peek(&m, OTG + 0x3c), Some(0x5000));
+    assert_eq!(bus.speed(0), Some(Speed::Full));
+
+    let bytes = m.save().unwrap();
+    let (mut restored, usb) = board();
+    restored.load(&bytes).unwrap();
+    assert!(usb.connected(0));
+    assert_eq!(restored.state_hash().unwrap(), m.state_hash().unwrap());
+
+    usb.reset_port(0);
+    assert_eq!(peek(&restored, OTG + 0x14).unwrap() & 0x3000, 0x3000);
+    restored
+        .run_for(GlobalTime::from_nanos(20_000_000))
+        .unwrap();
+    assert_ne!(peek(&restored, OUT + 12).unwrap() & (1 << (73 - 64)), 0);
+    let write = |addr: u32, value: u32| {
+        restored
+            .space("mem")
+            .unwrap()
+            .write(
+                addr.into(),
+                Width::U32,
+                value.into(),
+                MemAttrs::DEFAULT.with_secure(true).with_privileged(true),
+            )
+            .unwrap();
+    };
+    write(RCC_AHB2ENR1, OTGEN);
+    assert!(!usb.connected(0));
+    write(RCC_AHB2ENR1, OTGEN | PHYEN);
+    assert!(usb.connected(0));
+    write(PHYCR, 0x2c);
+    assert!(!usb.connected(0));
+    write(PHYCR, 0x2d);
+    assert!(usb.connected(0));
+    write(RCC_APB3RSTR, 1 << 1);
+    assert!(!usb.connected(0), "SYSCFG reset disables the PHY");
+}
