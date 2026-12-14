@@ -443,6 +443,65 @@ fn mpcbb5_and_mpcbb6_gate_their_srams_by_security() {
 }
 
 #[test]
+fn ltdc_fetches_follow_the_live_tzsc_settings() {
+    const GTZC1_S: u32 = 0x5003_2400;
+    const LTDCUSB: u32 = 1 << 9;
+    const GFXMMU_VB: u32 = 1 << 24;
+    let m = build_catalog(image(&[0xe7fe]));
+    let ltdc = m.device("ltdc").unwrap().device();
+    let s = MemAttrs::DEFAULT.with_secure(true).with_privileged(true);
+    let write = |addr: u32, value: u32| {
+        m.space("mem")
+            .unwrap()
+            .write(u64::from(addr), Width::U32, u64::from(value), s)
+            .unwrap();
+    };
+    // One RGB565 layer on virtual buffer 0. A frame is 17 x 10 pixel clocks.
+    write(RCC_AHB1ENR, 1 << 19);
+    write(RCC_APB2ENR, 1 << 26);
+    write(LTDC + 0x08, 1 << 16);
+    write(LTDC + 0x0c, (4 << 16) | 2);
+    write(LTDC + 0x10, (12 << 16) | 6);
+    write(LTDC + 0x14, (16 << 16) | 9);
+    write(LTDC_L1 + 0x04, (12 << 16) | 5);
+    write(LTDC_L1 + 0x08, (6 << 16) | 3);
+    write(LTDC_L1 + 0x10, 2);
+    write(LTDC_L1 + 0x28, VB0);
+    write(LTDC_L1 + 0x2c, (4096 << 16) | 23);
+    write(LTDC_L1 + 0x30, 4);
+    write(LTDC_L1, 1);
+    write(LTDC + 0x24, 1);
+    write(LTDC + 0x18, 1);
+
+    // Make the last line overflow buffer 0. GFXMMU_SR.B0OF tells us
+    // the fetch reached the peripheral even though the LTDC discards
+    // the byte. The gate silently drops unprivileged reads.
+    write(GFXMMU + 0x20, 0x7f_fff0);
+    write(GFXMMU + 0x1000 + 3 * 8, 1);
+    write(GFXMMU + 0x1004 + 3 * 8, 16);
+    // Keep the virtual buffer Secure and privileged. Only change the LTDC.
+    write(GTZC1_S + 0x18, GFXMMU_VB);
+    write(GTZC1_S + 0x28, GFXMMU_VB);
+    for (secure, privileged) in [(true, false), (false, true), (true, true), (false, false)] {
+        write(GTZC1_S + 0x14, if secure { LTDCUSB } else { 0 });
+        write(GTZC1_S + 0x24, if privileged { LTDCUSB } else { 0 });
+        write(GTZC1_S + 0x428, GFXMMU_VB); // TZIC_FCR3
+        write(GFXMMU + 0x08, 1); // FCR.B0OF
+        ltdc.advance_to(ltdc.current_tick() + 170);
+        assert_eq!(
+            read(&m, GTZC1_S + 0x418, Width::U32, s),
+            Some(if secure { 0 } else { u64::from(GFXMMU_VB) }),
+            "TZIC_SR3 after a frame with secure={secure}, privileged={privileged}"
+        );
+        assert_eq!(
+            peek(&m, GFXMMU + 0x04),
+            Some(u64::from(secure && privileged)),
+            "only a Secure privileged read reaches the GFXMMU"
+        );
+    }
+}
+
+#[test]
 fn a_frame_drawn_through_the_gfxmmu_reaches_the_dsi_panel() {
     let (mut m, panel) = build("u5g9-panel.machine", WITH_PANEL, display_firmware());
     let panel = panel.expect("the board has a screen");

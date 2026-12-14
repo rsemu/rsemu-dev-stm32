@@ -100,7 +100,9 @@
 //! * **`TERRIF`** — "generated when an AXI bus error occurs during data
 //!   transfer". At the first active line the first byte of each enabled
 //!   layer's first and last line is read over the bus, as the controller's
-//!   own access; a bus error on either sets the flag.
+//!   own access. A bus error on either sets the flag. On a U5 with a
+//!   GTZC, `LTDCUSB` in `SECCFGR2` and `PRIVCFGR2` supplies the security
+//!   and privilege of these reads through [`MasterAttrs`] (RM0456 §5).
 //! * **`FUIF`** — the manual's one deterministic cause: a line length or a
 //!   line count "set to less bytes than required" (§32.4.2). A layer whose
 //!   `CFBLL - 7` is less than its window's width in bytes, or whose `CFBLNBR`
@@ -200,7 +202,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::gate::{self, ClockGate, Gated};
-use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use crate::master::{MasterAttrs, TZSC_MASTER};
+use rsemu_core::device::{
+    Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind, SinkPin,
+};
 use rsemu_core::error::{BusError, Error, Result};
 use rsemu_core::machine::realize::{BindCtx, Instance};
 use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
@@ -789,6 +794,8 @@ struct Shared {
     /// The space the frame buffers are read from, weakly: the machine owns the
     /// space, and the controller's own registers are mapped into it.
     bus: Mutex<Option<(Weak<AddressSpace>, RequesterId)>>,
+    /// Derived from the TZSC registers at bind, on writes and on restore.
+    master: Arc<MasterAttrs>,
     /// The lock-free half of the lazy contract.
     tick: AtomicU64,
     next_event: AtomicU64,
@@ -814,6 +821,7 @@ impl Shared {
             irq: Mutex::with_rank(LockRank::WIRE, None),
             err: Mutex::with_rank(LockRank::WIRE, None),
             bus: Mutex::with_rank(LockRank::LEAF, None),
+            master: Arc::new(MasterAttrs::new()),
             tick: AtomicU64::new(0),
             next_event: AtomicU64::new(NO_EVENT),
             lazy: LazyLink::new(),
@@ -988,7 +996,9 @@ impl Shared {
             let st = self.state.lock();
             [st.layers[0].active, st.layers[1].active]
         };
-        let attrs = MemAttrs::DEFAULT.with_requester(requester);
+        let attrs = self
+            .master
+            .apply(MemAttrs::DEFAULT.with_requester(requester));
         let mut failed = false;
         for layer in layers.iter().filter(|l| l.enabled()) {
             let (_, h) = layer.window_size();
@@ -1641,17 +1651,18 @@ impl Device for Ltdc {
         true
     }
 
-    #[cfg(feature = "bus-dsi")]
-    fn export(&self, which: rsemu_core::device::ExportId) -> Option<rsemu_core::device::Export> {
-        // The output a DSI host streams or sends as memory writes.
-        (which == rsemu_core::device::ExportId::PIXEL_SOURCE).then(|| {
-            let port = rsemu_bus::dsi::SourcePort(Arc::new(Output {
-                shared: Arc::clone(&self.shared),
-            }));
-            rsemu_core::device::Export::Opaque(
-                Arc::new(port) as Arc<dyn ::core::any::Any + Send + Sync>
-            )
-        })
+    fn export(&self, which: ExportId) -> Option<Export> {
+        match which {
+            TZSC_MASTER => Some(Export::Opaque(Arc::clone(&self.shared.master) as _)),
+            #[cfg(feature = "bus-dsi")]
+            ExportId::PIXEL_SOURCE => {
+                let port = rsemu_bus::dsi::SourcePort(Arc::new(Output {
+                    shared: Arc::clone(&self.shared),
+                }));
+                Some(Export::Opaque(Arc::new(port)))
+            }
+            _ => None,
+        }
     }
 
     fn current_tick(&self) -> u64 {
