@@ -1195,7 +1195,7 @@ machine-stm32h573 = [
     "rsemu-cpu-arm/cpu-arm-v7m-fp", "dev-stm32", "dev-stm32-rcc", "dev-stm32-pwr",
     "dev-stm32-exti", "dev-stm32-icache", "dev-stm32-tim", "dev-stm32-wdg",
     "dev-stm32-crc", "dev-stm32-crs", "dev-stm32-rng", "dev-stm32-gpdma",
-    "dev-stm32-dcmi", "dev-stm32-i2c-v2", "dev-stm32-spi-h7",
+    "dev-stm32-dcmi", "dev-stm32-i2c-v2", "dev-stm32-spi-h7", "dev-stm32-flash",
     "rsemu-dev-periph", "rsemu-dev-periph/dev-camera", "rsemu-bus/bus-i2c",
     "rsemu-bus/bus-spi", "rsemu-bus/bus-swi", "rsemu-bus/bus-uart",
 ]

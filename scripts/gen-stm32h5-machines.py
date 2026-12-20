@@ -86,7 +86,7 @@ def body():
     system-reset = system-reset
   }
   object pwr "st.pwr" { clock = hclk, variant = "h5" }
-  object eflash "rom" { size = 2M, fill = 0xff, image = firmware }
+  object eflash "st.flash" { clock = hse * 16000000 / hse-hz, variant = "h5", size = 2M, image = firmware }
   object sram1 "ram" { size = 256K }
   object sram2 "ram" { size = 64K }
   object sram3 "ram" { size = 320K }
@@ -96,7 +96,8 @@ def body():
     flash-kb = 2048, package-offset = 14
   }''']
     maps = [
-        (0x08000000, "2M", "eflash"),
+        (0x08000000, "2M", "eflash.array"),
+        (0x40022000, "0x200", "eflash"),
         (0x08FFF800, "16", "devinfo"),
         (0x20000000, "256K", "sram1"),
         (0x20040000, "64K", "sram2"),
@@ -105,7 +106,7 @@ def body():
         (0x44020800, "0x54", "pwr"),
         (0x44020C00, "0x118", "rcc"),
     ]
-    wires = ["pwr.dbp -> rcc.dbp", "rcc.irq -> cpu.irq9",
+    wires = ["eflash.irq -> cpu.irq6", "pwr.dbp -> rcc.dbp", "rcc.irq -> cpu.irq9",
              "cpu.sysresetreq -> rcc.sftrst", "rcc.hold -> cpu.hold",
              "iwdg.reset -> rcc.iwdgrst", "wwdg.reset -> rcc.wwdgrst"]
     gates = []

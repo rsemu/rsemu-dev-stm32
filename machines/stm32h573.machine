@@ -61,7 +61,7 @@ machine "stm32h573" {
     system-reset = system-reset
   }
   object pwr "st.pwr" { clock = hclk, variant = "h5" }
-  object eflash "rom" { size = 2M, fill = 0xff, image = firmware }
+  object eflash "st.flash" { clock = hse * 16000000 / hse-hz, variant = "h5", size = 2M, image = firmware }
   object sram1 "ram" { size = 256K }
   object sram2 "ram" { size = 64K }
   object sram3 "ram" { size = 320K }
@@ -122,7 +122,7 @@ machine "stm32h573" {
   object gpdma1 "st.gpdma" { clock = hclk, space = mem, variant = "h5" }
   object gpdma2 "st.gpdma" { clock = hclk, space = mem, variant = "h5" }
 
-  map mem 0x08000000 size    2M = eflash
+  map mem 0x08000000 size    2M = eflash.array
   map mem 0x08fff800 size    16 = devinfo
   map mem 0x20000000 size  256K = sram1
   map mem 0x20040000 size   64K = sram2
@@ -159,6 +159,7 @@ machine "stm32h573" {
   map mem 0x40015000 size  0x50 = spi6
   map mem 0x40020000 size 0x1000 = gpdma1
   map mem 0x40021000 size 0x1000 = gpdma2
+  map mem 0x40022000 size 0x200 = eflash
   map mem 0x40023000 size  0x18 = crc
   map mem 0x40030400 size  0x30 = icache
   map mem 0x40031400 size  0x30 = dcache1
@@ -182,6 +183,7 @@ machine "stm32h573" {
   map mem 0x44020c00 size 0x118 = rcc
   map mem 0x44022000 size  0x88 = exti
 
+  wire eflash.irq -> cpu.irq6
   wire pwr.dbp -> rcc.dbp
   wire rcc.irq -> cpu.irq9
   wire cpu.sysresetreq -> rcc.sftrst

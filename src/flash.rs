@@ -1,5 +1,12 @@
 //! The STM32 embedded flash interface.
 //!
+//! The H573's non-secure interface (`variant = "h5"`) has its own
+//! register layout over the two-bank quad-word engine. It supports
+//! flash latency, locked and unlocked programming, sector and bank erase,
+//! status, interrupts and the selected boot option values. Option writes,
+//! secure boot, OTP, forced partial writes and bank swapping are absent.
+//! See the H5 implementation for sources and error mapping.
+//!
 //! `st.flash` is the controller in front of the on-chip flash array: the wait
 //! states firmware sets before it raises the clock, the key sequences that
 //! unlock the array, and the program and erase engine a bootloader uses to
@@ -804,6 +811,8 @@ pub enum Variant {
     /// RM0490 §4: the STM32C0 — the WB's one-bank shape with 2 KiB pages,
     /// 512-byte `PCROP` subpages, no second CPU and a CPU mass erase.
     C0,
+    /// RM0481, STM32H573 in non-secure user-flash boot configuration.
+    H5,
 }
 
 impl Variant {
@@ -814,6 +823,7 @@ impl Variant {
             Variant::F4 => "f4",
             Variant::L4 => "l4",
             Variant::L4Plus => "l4plus",
+            Variant::H5 => "h5",
             Variant::U5 => "u5",
             Variant::Wb => "wb",
             Variant::C0 => "c0",
@@ -823,6 +833,12 @@ impl Variant {
     /// Whether this is the RM0090 layout.
     fn is_f4(self) -> bool {
         matches!(self, Variant::F4)
+    }
+
+    /// Both the H573 and U5 collect 16 bytes in a write buffer and
+    /// erase 8 KiB sectors in either of two banks.
+    fn uses_quad_words(self) -> bool {
+        matches!(self, Variant::H5 | Variant::U5)
     }
 
     /// Whether this is the RM0456 layout.
@@ -871,7 +887,7 @@ impl Variant {
 
     /// How many register words a snapshot of this variant carries.
     fn saved_words(self) -> usize {
-        if self.is_u5() || self.is_one_bank() {
+        if self.uses_quad_words() || self.is_one_bank() {
             SAVED_WORDS
         } else {
             LEGACY_WORDS
@@ -880,7 +896,7 @@ impl Variant {
 
     /// How many option words a snapshot of this variant carries.
     fn saved_option_words(self) -> usize {
-        if self.is_u5() || self.is_one_bank() {
+        if self.uses_quad_words() || self.is_one_bank() {
             OPT_WORDS
         } else {
             LEGACY_OPT_WORDS
@@ -889,7 +905,7 @@ impl Variant {
 
     /// How many bytes of a pending program a snapshot carries.
     fn saved_program_bytes(self) -> usize {
-        if self.is_u5() {
+        if self.uses_quad_words() {
             PROGRAM_MAX
         } else {
             LEGACY_PROGRAM_BYTES
@@ -907,6 +923,7 @@ impl Variant {
             // Through `PRIVBB2R8` at `+0x10C` (`FLASH_TypeDef` in
             // `stm32u5g9xx.h`); on a part with 128-page banks the last
             // four words, like each bank's `R5`-`R8`, are reserved.
+            Variant::H5 => 0x200,
             Variant::U5 => 0x110,
             // Through `SRRVR` at `+0x84` (`FLASH_TypeDef`, `stm32wb55xx.h`).
             Variant::Wb => 0x88,
@@ -931,7 +948,7 @@ impl Variant {
                 L4_WRP2AR,
                 L4_WRP2BR,
             ],
-            Variant::U5 => &[
+            Variant::H5 | Variant::U5 => &[
                 U5_OPTR,
                 U5_NSBOOTADD0R,
                 U5_NSBOOTADD1R,
@@ -1412,7 +1429,7 @@ const BANK: u64 = 1 << 20;
 
 /// Every spelling `variant` takes. `f42x` is [`Variant::F4`] with the
 /// F42x/F43x additions (see the module docs).
-const VARIANT_NAMES: &[&str] = &["f4", "f42x", "l4", "l4plus", "u5", "wb", "c0"];
+const VARIANT_NAMES: &[&str] = &["f4", "f42x", "l4", "l4plus", "u5", "wb", "c0", "h5"];
 
 /// A U5 page: 8 KiB (RM0456 §7.3.1).
 const U5_PAGE: u64 = 8 * 1024;
@@ -1606,7 +1623,7 @@ impl State {
             // "Reset value: 0x8000 0000" — the interface comes up locked
             // (RM0090 §3.9.7).
             words[(F4_CR / 4) as usize] = CR_LOCK;
-        } else if variant.is_u5() {
+        } else if variant.uses_quad_words() {
             // `ACR` resets to zero wait states with the prefetch off, and
             // `NSCR` with both locks set (RM0456 §7.9).
             words[(U5_NSCR / 4) as usize] = CR_LOCK | L4_CR_OPTLOCK;
@@ -1731,7 +1748,9 @@ fn default_option_bytes(variant: Variant) -> [u32; OPT_WORDS] {
             out[7] = 0x0000_00ff;
             out[8] = 0x0000_00ff;
         }
-        Variant::U5 => {
+        Variant::H5 | Variant::U5 => {
+            // The H5 uses this internally for the same two-bank geometry.
+            // Only the H5-specific fixed option words are visible there.
             // `OPTR` for a dual-bank `TZEN = 0` part at `RDP` level 0:
             // `RDP` = 0xAA, `BOR_LEV` = 0, the three `nRST_*` and both
             // `SRAMx_RST`, both watchdogs in software mode and running in
@@ -2176,7 +2195,7 @@ impl Shared {
     fn sr_offset(&self) -> u64 {
         match self.variant {
             Variant::F4 => F4_SR,
-            Variant::U5 => U5_NSSR,
+            Variant::H5 | Variant::U5 => U5_NSSR,
             Variant::L4 | Variant::L4Plus | Variant::Wb | Variant::C0 => L4_SR,
         }
     }
@@ -2184,7 +2203,7 @@ impl Shared {
     fn cr_offset(&self) -> u64 {
         match self.variant {
             Variant::F4 => F4_CR,
-            Variant::U5 => U5_NSCR,
+            Variant::H5 | Variant::U5 => U5_NSCR,
             Variant::L4 | Variant::L4Plus | Variant::Wb | Variant::C0 => L4_CR,
         }
     }
@@ -2193,7 +2212,7 @@ impl Shared {
     fn optr_offset(&self) -> u64 {
         match self.variant {
             Variant::F4 => F4_OPTCR,
-            Variant::U5 => U5_OPTR,
+            Variant::H5 | Variant::U5 => U5_OPTR,
             Variant::L4 | Variant::L4Plus | Variant::Wb | Variant::C0 => L4_OPTR,
         }
     }
@@ -2201,7 +2220,7 @@ impl Shared {
     fn errors_mask(&self) -> u32 {
         match self.variant {
             Variant::F4 => F4_ERRORS,
-            Variant::U5 => U5_ERRORS,
+            Variant::H5 | Variant::U5 => U5_ERRORS,
             // The WB's `SR` has the L4's error bits in the L4's places
             // (RM0434 §3.10.4).
             Variant::L4 | Variant::L4Plus | Variant::Wb | Variant::C0 => L4_ERRORS,
@@ -2234,7 +2253,7 @@ impl Shared {
         match self.variant {
             // RM0434 §3.2: "single bank architecture".
             Variant::F4 | Variant::Wb | Variant::C0 => false,
-            Variant::U5 => true,
+            Variant::H5 | Variant::U5 => true,
             Variant::L4 | Variant::L4Plus => state.word(L4_OPTR) & (1 << 21) != 0,
         }
     }
@@ -2676,7 +2695,7 @@ impl Shared {
         // enabled").
         // And the C0 (RM0490 §4.7.4).
         let operr_needs_ie =
-            self.variant.is_f4() || self.variant.is_u5() || self.variant.is_one_bank();
+            self.variant.is_f4() || self.variant.uses_quad_words() || self.variant.is_one_bank();
         let operr = if operr_needs_ie && !errie {
             0
         } else {
@@ -2700,7 +2719,7 @@ impl Shared {
         }
         match self.variant {
             Variant::F4 => self.f4_protected(state, offset, len),
-            Variant::U5 => self.u5_protected(state, offset, len),
+            Variant::H5 | Variant::U5 => self.u5_protected(state, offset, len),
             // The WB's `WRP1AR`/`WRP1BR` are the L4's bank-1 pair, 4 KiB pages
             // and eight-bit fields, in a part with one bank.
             // A C0's are the same pair with seven-bit fields and 2 KiB pages,
@@ -2916,7 +2935,7 @@ impl Shared {
                     self.program_f4(&mut state, offset, src, from);
                     Ok(())
                 }
-                Variant::U5 => {
+                Variant::H5 | Variant::U5 => {
                     let set = self.u5_set(attrs);
                     self.program_u5(&mut state, offset, src, set);
                     Ok(())
@@ -3201,7 +3220,7 @@ impl Shared {
         match self.variant {
             Variant::F4 => Some(F4_OPTION_AREA),
             Variant::L4 | Variant::L4Plus => Some(L4_OPTION_AREA),
-            Variant::U5 | Variant::Wb | Variant::C0 => None,
+            Variant::H5 | Variant::U5 | Variant::Wb | Variant::C0 => None,
         }
     }
 
@@ -3527,7 +3546,7 @@ impl Shared {
 
     /// Forget a half-filled U5 quad-word, and `WDW` with it.
     fn u5_drop_buffer(&self, state: &mut State) {
-        if !self.variant.is_u5() {
+        if !self.variant.uses_quad_words() {
             return;
         }
         state.wbuf_mask = 0;
@@ -3610,6 +3629,7 @@ impl Shared {
         // than the last key written, so a snapshot of the bus never carries it.
         let write_only = match self.variant {
             Variant::F4 => offset == F4_KEYR || offset == F4_OPTKEYR,
+            Variant::H5 => return h5::read(&state, offset),
             Variant::U5 => {
                 matches!(
                     offset,
@@ -3674,6 +3694,7 @@ impl Shared {
                 Variant::F4 => self
                     .write_f4(&mut state, offset, value)
                     .map(|()| After::default()),
+                Variant::H5 => self.write_h5(&mut state, offset, value),
                 Variant::U5 => self.write_u5(&mut state, offset, value, attrs),
                 Variant::L4 | Variant::L4Plus => self.write_l4(&mut state, offset, value),
                 Variant::Wb => self.write_wb(&mut state, offset, value),
@@ -4606,7 +4627,11 @@ impl Shared {
                     sr & L4_SR_RDERR != 0 && cr & L4_CR_RDERRIE != 0,
                 )
             };
-            let err = sr & errors != 0 && cr & CR_ERRIE != 0;
+            let err = if self.variant == Variant::H5 {
+                h5::error_irq(&state)
+            } else {
+                sr & errors != 0 && cr & CR_ERRIE != 0
+            };
             // A `TZEN = 1` U5's Secure set has its own vector,
             // `FLASH_S_IRQn` (7), beside the Non-secure set's `FLASH_IRQn`.
             let secure = self.tzen && {
@@ -4940,6 +4965,7 @@ impl Flash {
         let variant = match variant_name {
             "l4" => Variant::L4,
             "l4plus" => Variant::L4Plus,
+            "h5" => Variant::H5,
             "u5" => Variant::U5,
             "wb" => Variant::Wb,
             "c0" => Variant::C0,
@@ -4996,6 +5022,13 @@ impl Flash {
         if usize::try_from(size).is_err() {
             return Err(config(format!(
                 "a flash of {size} byte(s) is larger than this host's address space"
+            )));
+        }
+        if variant == Variant::H5
+            && (size != 2 * BANK || optr.is_some() || pcrop.iter().any(Option::is_some) || tzen)
+        {
+            return Err(config(String::from(
+                "h5 models a 2 MiB STM32H573 with fixed non-secure user-flash options",
             )));
         }
         if variant.is_u5() && (!size.is_multiple_of(2 * U5_PAGE) || size / 2 / U5_PAGE > 256) {
@@ -5112,7 +5145,7 @@ impl Flash {
             Variant::L4 => 2048,
             Variant::L4Plus if dual => 4096,
             Variant::L4Plus => 8192,
-            Variant::U5 => U5_PAGE,
+            Variant::H5 | Variant::U5 => U5_PAGE,
             Variant::Wb => WB_PAGE,
             Variant::C0 => C0_PAGE,
         };
@@ -5404,11 +5437,12 @@ impl Flash {
     pub fn latency(&self) -> u32 {
         // Three bits on an F4 or L4, four on an L4+ or a U5
         // (`FLASH_ACR_LATENCY_Msk`).
-        let mask = if self.shared.variant.is_u5() || self.shared.variant == Variant::L4Plus {
-            0xf
-        } else {
-            0b111
-        };
+        let mask =
+            if self.shared.variant.uses_quad_words() || self.shared.variant == Variant::L4Plus {
+                0xf
+            } else {
+                0b111
+            };
         self.shared.state.lock().word(ACR) & mask
     }
 
@@ -5832,7 +5866,7 @@ impl Device for Flash {
         w.write_bool(state.key_error)?;
         w.write_bool(state.optkey_error)?;
         w.write_u64(state.tick)?;
-        if variant.is_u5() {
+        if variant.uses_quad_words() {
             // The write buffer: a snapshot taken between the second and the
             // fourth word of a quad-word must finish it on the other side.
             w.write_u64(state.wbuf_base)?;
@@ -5932,7 +5966,7 @@ impl Device for Flash {
         state.wbuf_secure = wbuf_secure;
         state.op_secure = op_secure;
         state.tick = r.read_u64()?;
-        if variant.is_u5() {
+        if variant.uses_quad_words() {
             state.wbuf_base = r.read_u64()?;
             state.wbuf_mask = r.read_u32()?;
             state.wbuf.copy_from_slice(r.take(PROGRAM_MAX)?);
@@ -6092,7 +6126,7 @@ pub static CLASS: DeviceClass = DeviceClass {
             kind: ValueKind::Str,
             required: false,
             summary: "which manual: \"f4\" (RM0090 sectors), \"l4\" (RM0351 pages), \"l4plus\", \
-                      \"u5\" (RM0456 quad-word programming), \"wb\" (RM0434, CPU2's secure \
+                      \"h5\" (RM0481), \"u5\" (RM0456 quad-word programming), \"wb\" (RM0434, CPU2's secure \
                       area) or \"c0\" (RM0490, 2 KiB pages)",
         },
         PropertySpec {
@@ -6278,6 +6312,8 @@ pub fn schema() -> ClassSchema {
         .port(IRQ_S_PIN, PortDir::Out)
         .port(RESET_PIN, PortDir::Out)
 }
+
+mod h5;
 
 #[cfg(test)]
 mod tests;

@@ -49,6 +49,7 @@ fn settle(flash: &Flash) {
 fn unlock(flash: &Flash) {
     let keyr = match flash.variant() {
         Variant::F4 => F4_KEYR,
+        Variant::H5 => 0x04,
         Variant::U5 => U5_NSKEYR,
         Variant::L4 | Variant::L4Plus | Variant::Wb | Variant::C0 => L4_KEYR,
     };
@@ -60,6 +61,7 @@ fn unlock(flash: &Flash) {
 fn opt_unlock(flash: &Flash) {
     let reg = match flash.variant() {
         Variant::F4 => F4_OPTKEYR,
+        Variant::H5 => 0x0c,
         Variant::U5 => U5_OPTKEYR,
         Variant::L4 | Variant::L4Plus | Variant::Wb | Variant::C0 => L4_OPTKEYR,
     };
@@ -4350,4 +4352,71 @@ fn the_last_four_words_survive_a_snapshot_and_an_older_one_loads_them_as_zero() 
     load_raw(&old, &raw[..raw.len() - 16]);
     assert_eq!(old.peek(0x108), 0, "PRIVBB2R7 at its reset value");
     assert_eq!(old.peek(0xfc), 0x0bad_cafe);
+}
+
+#[test]
+fn h573_programs_a_quad_word_across_a_snapshot_and_erases_the_selected_sector() {
+    let flash = build(Variant::H5, U5_SIZE, None);
+    assert_eq!(flash.peek(0x28), 1);
+    assert_eq!(flash.peek(0x1c), 1);
+    assert_eq!(flash.peek(0x70) >> 24, 0xc3);
+    assert_eq!(flash.peek(0x80) & !0xff, 0x0800_0000);
+    flash.poke(0x28, 2).unwrap();
+    assert_eq!(flash.peek(0x28), 1, "locked");
+    flash.store(0, &[0; 4]).unwrap();
+    assert_eq!(word(&flash, 0), u32::MAX);
+    assert_ne!(flash.peek(0x20) & (1 << 18), 0);
+    flash.poke(0x20, u32::MAX).unwrap();
+    assert_ne!(flash.peek(0x20) & (1 << 18), 0, "NSSR is read-only");
+    flash.poke(0x30, 1 << 18).unwrap();
+    assert_eq!(flash.peek(0x20), 0);
+
+    unlock(&flash);
+    assert_eq!(flash.peek(0x28), 0);
+    let eopie = 1 << 16;
+    flash.poke(0x28, eopie | 2).unwrap();
+    let at = BANK + 3 * 8192;
+    flash.store(at, &123u32.to_le_bytes()).unwrap();
+    assert_eq!(flash.peek(0x20), 2, "WBNE");
+    let saved = save(&flash);
+    let restored = build(Variant::H5, U5_SIZE, None);
+    restore(&restored, &saved);
+    assert_eq!(save(&restored), saved);
+    for offset in [4, 8, 12] {
+        restored.store(at + offset, &[0; 4]).unwrap();
+    }
+    assert_eq!(restored.peek(0x20), 1, "BSY");
+    settle(&restored);
+    assert_eq!(word(&restored, at), 123);
+    assert_eq!(restored.peek(0x20), 1 << 16, "EOP");
+    restored.poke(0x30, 1 << 16).unwrap();
+    assert_eq!(restored.peek(0x20), 0);
+
+    // Same sector number in bank 1 and the next sector in bank 2.
+    for other in [at - BANK, at + 8192] {
+        u5_quad(&restored, other, [0; 4]);
+        settle(&restored);
+    }
+    let erase = (1 << 31) | (3 << 6) | (1 << 5) | (1 << 2);
+    restored.poke(0x28, erase).unwrap();
+    assert_eq!(restored.peek(0x28) & (1 << 5), 0, "START is a strobe");
+    settle(&restored);
+    assert_eq!(word(&restored, at), u32::MAX);
+    assert_eq!(word(&restored, at - BANK), 0);
+    assert_eq!(word(&restored, at + 8192), 0);
+    restored.poke(0x28, 1).unwrap();
+    assert_eq!(restored.peek(0x28), 1);
+}
+
+#[test]
+fn h573_requires_the_supported_geometry_and_fixed_boot_configuration() {
+    let props = Props::new()
+        .with("variant", Value::from("h5"))
+        .with("size", Value::Uint(U5_SIZE));
+    assert!(Flash::new(&props.clone().with("tzen", Value::Bool(true))).is_err());
+    assert!(Flash::new(&props.with("optr", Value::Uint(1))).is_err());
+    let small = Props::new()
+        .with("variant", Value::from("h5"))
+        .with("size", Value::Uint(BANK));
+    assert!(Flash::new(&small).is_err());
 }

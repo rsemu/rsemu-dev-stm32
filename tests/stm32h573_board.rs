@@ -236,3 +236,23 @@ fn h5_gates_reset_the_panel_bus_gpio_and_smartcard_uart() {
         assert_eq!(rd(&m, reg), reset);
     }
 }
+
+#[test]
+fn startup_can_select_flash_latency_and_enable_rng() {
+    let (mut m, _) = boot("stm32h573", image(false));
+    m.reset(rsemu_core::device::ResetKind::Cold);
+    const FLASH_REGS: u64 = 0x4002_2000;
+    const RNG: u64 = 0x420c_0800;
+    wr(&m, FLASH_REGS, 0x135);
+    assert_eq!(rd(&m, FLASH_REGS), 0x135);
+    assert_eq!(rd(&m, FLASH_REGS + 0x28), 1, "programming locked");
+    assert_eq!(rd(&m, FLASH_REGS + 0x80) & !0xff, FLASH as u64);
+    wr(&m, RNG, 4);
+    assert_eq!(rd(&m, RNG), 0, "RCC gate is closed");
+    wr(&m, RCC + 0x8c, rd(&m, RCC + 0x8c) | (1 << 18));
+    wr(&m, RNG, 4);
+    m.run_for(GlobalTime::from_nanos(2_000_000)).unwrap();
+    assert_ne!(rd(&m, RNG + 4) & 1, 0, "DRDY");
+    let _ = rd(&m, RNG + 8);
+    assert_eq!(rd(&m, RNG + 4) & 1, 0, "reading DR consumes one word");
+}
