@@ -52,6 +52,10 @@ const CODE: [u16; 22] = [
 ];
 
 fn boot(script: &[[u32; 3]]) -> (Machine, BuildOptions) {
+    boot_on(BOARD, script)
+}
+
+fn boot_on(board: &str, script: &[[u32; 3]]) -> (Machine, BuildOptions) {
     let mut firmware = [0x2004_0000u32, 0x0800_0009].map(u32::to_le_bytes).concat();
     firmware.extend(CODE.into_iter().flat_map(u16::to_le_bytes));
     firmware.extend(script.iter().flatten().flat_map(|v| v.to_le_bytes()));
@@ -61,7 +65,7 @@ fn boot(script: &[[u32; 3]]) -> (Machine, BuildOptions) {
     rsemu_dev_display::register(&mut catalog).unwrap();
     let mut options = catalog.build_options().with_media("firmware", firmware);
     capture::install(&mut options).unwrap();
-    let m = rsemu_core::machine::build("io.machine", BOARD, catalog.registry(), &options).unwrap();
+    let m = rsemu_core::machine::build("io.machine", board, catalog.registry(), &options).unwrap();
     (m, options)
 }
 
@@ -198,4 +202,89 @@ fn usart3_smartcard_guard_time_and_byte_exchange_on_a_uart_link() {
     assert_eq!(peer.write(&[0x59]), 1);
     run(&mut m, 1300);
     assert_eq!(read(&m, RAM + 4), 0x59);
+}
+
+#[test]
+fn i2c1_identifies_and_starts_the_sc031gs_before_monochrome_dma() {
+    const BUS: u32 = 0x4000_5400;
+    const DMA: u32 = 0x4002_0000;
+    const DCMI: u32 = 0x4202_c000;
+    const ISR: u32 = BUS + 0x18;
+    const START: u32 = (1 << 13) | (0x30 << 1);
+    const END: u32 = 1 << 25;
+    let board = BOARD.replace(r#"model = "ovm7690""#, r#"model = "sc031gs", bus = "i2c1""#);
+    let mut script = vec![
+        [WRITE, RCC + 0x9c, 1 << 21],
+        [WRITE, BUS, 1],
+        // Set the 16-bit register pointer and switch to read with a repeated START.
+        [WRITE, BUS + 4, START | (2 << 16)],
+        [POLL, ISR, 2],
+        [WRITE, BUS + 0x28, 0x31],
+        [POLL, ISR, 2],
+        [WRITE, BUS + 0x28, 0x07],
+        [POLL, ISR, 1 << 6],
+        [WRITE, BUS + 4, START | END | (2 << 16) | (1 << 10)],
+        [POLL, ISR, 4],
+        [COPY, BUS + 0x24, RAM + 0x104],
+        [POLL, ISR, 4],
+        [COPY, BUS + 0x24, RAM + 0x108],
+        [POLL, ISR, 1 << 5],
+        [WRITE, BUS + 0x1c, 1 << 5],
+    ];
+    // Program a 64 × 2 output window at the first active pixel, then stream.
+    for bytes in [&[0x32, 0x08, 0, 64, 0, 2][..], &[1, 0, 1]] {
+        script.push([WRITE, BUS + 4, START | END | ((bytes.len() as u32) << 16)]);
+        for &v in bytes {
+            script.push([POLL, ISR, 2]);
+            script.push([WRITE, BUS + 0x28, v]);
+        }
+        script.push([POLL, ISR, 1 << 5]);
+        script.push([WRITE, BUS + 0x1c, 1 << 5]);
+    }
+    script.extend([
+        [WRITE, RCC + 0x88, 1],
+        [WRITE, RCC + 0x8c, 1 << 12],
+        [WRITE, DMA + 0x90, 0x000a_0002],
+        [WRITE, DMA + 0x94, 108],
+        [WRITE, DMA + 0x98, 128],
+        [WRITE, DMA + 0x9c, DCMI + 0x28],
+        [WRITE, DMA + 0xa0, RAM],
+        [WRITE, DMA + 0x64, 1],
+        [WRITE, DCMI, 0x4083],
+        [POLL, DMA + 0x60, 1 << 8],
+        [COPY, DCMI + 8, RAM + 0x100],
+    ]);
+    let (mut m, options) = boot_on(&board, &script);
+    let scene = scene::open(&options.realize.hosts, "pattern").unwrap();
+    let mut stripes = vec![0; 40 * 3];
+    stripes[0..3].fill(255);
+    stripes[6..9].fill(128);
+    scene.show(Some(Image::rgb888(40, 1, stripes).unwrap()));
+    // The sensor starts once the 0x0100 write reaches it. Snapshot after
+    // configuration, before the frame boundary at 12 MHz PIXCLK.
+    run(&mut m, 1000);
+    assert_eq!(read(&m, RAM + 0x100), 0);
+    assert_eq!(read(&m, RAM + 0x104), 0);
+    assert_eq!(
+        read(&m, RAM + 0x108),
+        0x31,
+        "I2C status {:x}",
+        read(&m, ISR)
+    );
+    let saved = m.save().unwrap();
+    run(&mut m, 1000);
+    m.load(&saved).unwrap();
+    run(&mut m, 94_000);
+    assert_eq!(
+        read(&m, RAM + 0x100) & 7,
+        1,
+        "DMA {:x}, DCMI {:x}, I2C {:x}",
+        read(&m, DMA + 0x60),
+        read(&m, DCMI + 8),
+        read(&m, ISR)
+    );
+    for i in 0..32 {
+        let expected = [u32::MAX, 0, 0x8080_8080, 0][(i / 4 % 4) as usize];
+        assert_eq!(read(&m, RAM + i * 4), expected, "word {i}");
+    }
 }
