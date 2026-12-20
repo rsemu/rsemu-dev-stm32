@@ -523,3 +523,106 @@ mod with_dma2 {
         assert_eq!(peek(&d, R_RIS) & IT_FRAME, 0);
     }
 }
+
+/// A short VSYNC pulse, positive by default, and one short HREF. The
+/// STM32H7 setup of rsemu/rsemu#314 leaves both polarity bits clear.
+#[test]
+fn ov2640_jpeg_uses_href_between_selected_vsync_edges() {
+    use rsemu_bus::i2c::{Ack, Address, Direction};
+    use rsemu_dev_periph::camera::{Image, Sensor};
+
+    let bytes = [0xff, 0xd8, 0x11, 0x22, 0x33, 0xff, 0xd9];
+    for (com10, polarity, offset) in [
+        (0, 0, 4),
+        (0, CR_VSPOL, 0),
+        (2, 0, 0),
+        (2, CR_VSPOL, 4),
+        (0, CR_HSPOL, 4),
+    ] {
+        let sensor = Sensor::new(&Props::new().with("model", "ov2640")).unwrap();
+        let target = sensor.slave();
+        for (reg, byte) in [(0x15, com10), (0xff, 0), (0x05, 0), (0xda, 0x10)] {
+            assert_eq!(
+                target.address(Address::Seven(0x30), Direction::Write),
+                Ack::Ack
+            );
+            assert_eq!(target.write(reg), Ack::Ack);
+            assert_eq!(target.write(byte), Ack::Ack);
+            target.stop();
+        }
+        sensor
+            .core()
+            .scene()
+            .show(Some(Image::jpeg(4, 4, bytes.to_vec())));
+        let frame = sensor.core().frame().unwrap();
+        assert!(frame.jpeg);
+        let line = frame.line_period();
+        let blank = u64::from(frame.timing.v_blank) * line;
+        let pulse = blank + line;
+        let edge = pulse + offset * line;
+        let port = Arc::new(DvpPort::new());
+        port.plug(sensor.core().clone());
+        let d = Dcmi::with_port(Variant::F7, port);
+        poke(
+            &d,
+            R_CR,
+            CR_ENABLE | CR_CM | CR_JPEG | CR_CAPTURE | polarity,
+        );
+        d.advance_to(blank);
+        let got = poll_until(
+            &d,
+            if polarity & CR_HSPOL == 0 {
+                pulse - 1
+            } else {
+                pulse
+            },
+        );
+        if polarity & CR_HSPOL == 0 {
+            assert_eq!(got, words(&bytes));
+        } else {
+            assert_eq!(got, words(&vec![0; frame.timing.h_blank as usize]));
+        }
+        d.advance_to(edge - 1);
+        assert_eq!(peek(&d, R_RIS) & (IT_FRAME | IT_VSYNC | IT_OVR), 0);
+        let saved = save(&d);
+        let back = Dcmi::with_port(Variant::F7, Arc::new(DvpPort::new()));
+        let reader = StateReader::new(&saved).unwrap();
+        let chunk = reader
+            .load("dcmi", CLASS.name, CLASS.version, &Migrations::new())
+            .unwrap();
+        back.load(&mut chunk.reader()).unwrap();
+        assert_eq!(save(&back), saved);
+        for dev in [&d, &back] {
+            dev.advance_to(edge);
+            assert_eq!(
+                peek(dev, R_RIS) & (IT_FRAME | IT_VSYNC | IT_OVR),
+                IT_FRAME | IT_VSYNC
+            );
+            assert_eq!(peek(dev, R_CR) & CR_CAPTURE, 0);
+        }
+    }
+}
+
+#[test]
+fn a_level_sync_snapshot_keeps_its_original_boundary() {
+    let (d, _) = rig();
+    poke(&d, R_CR, ON | CR_CAPTURE | CR_CM);
+    d.advance_to(2 * L + 1);
+    let current = save(&d);
+    let reader = StateReader::new(&current).unwrap();
+    let (_, _, bytes) = reader.load_raw("dcmi").unwrap();
+    let mut shape = MachineShape::new();
+    shape.add_device("dcmi", CLASS.name).unwrap();
+    let mut wr = StateWriter::new(shape);
+    wr.raw_chunk("dcmi", CLASS.name, 1, &bytes[..bytes.len() - 5])
+        .unwrap();
+    let previous = wr.to_vec().unwrap();
+    let mut steps = Migrations::new();
+    migrations(&mut steps).unwrap();
+    let old = StateReader::new(&previous).unwrap();
+    let chunk = old.load("dcmi", CLASS.name, CLASS.version, &steps).unwrap();
+    assert!(chunk.migrated());
+    let (back, _) = rig();
+    back.load(&mut chunk.reader()).unwrap();
+    assert_eq!(save(&back), current);
+}

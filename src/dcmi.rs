@@ -97,6 +97,14 @@
 //! instead of the image — the symptom on the bench. `PCKPOL` is stored and
 //! decides nothing: a frame-level model has no edge to latch on wrongly.
 //!
+//! A JPEG sensor can pulse VSYNC for just part of vertical blanking.
+//! ST AN5020, "JPEG data reception", describes VSYNC as the stream
+//! boundary and HSYNC as the byte enable. In this case both edges fall
+//! in blanking. The model uses the edge into the VSPOL level for VSYNC
+//! and FRAME, with HREF gating data between successive edges. This
+//! accounts for the OV2640 with COM10 = 0 and VSPOL low (rsemu/rsemu#314).
+//! The exact position of the pulse inside blanking is an approximation.
+//!
 //! With embedded sync (`ESS = 1`) the sensor must send BT.656 codes (its
 //! `embedded` timing flag), and the interface classifies each one against
 //! `ESCR` under `ESUR`'s unmask (§15.5.3): a frame start, line start, line end
@@ -169,7 +177,7 @@ use rsemu_dev_periph::camera::dvp::{self, DvpFrame, DvpPort, bt656};
 pub const CLASS_NAME: &str = "st.dcmi";
 
 /// The snapshot chunk version. Bump with the encoding, never on its own.
-const STATE_VERSION: u32 = 1;
+const STATE_VERSION: u32 = 2;
 
 /// How much address space the register block decodes: `CR` through `DR`.
 pub const REGISTER_BYTES: u64 = 0x2c;
@@ -314,12 +322,24 @@ struct FrameRun {
     last_len: u32,
     line_period: u64,
     v_blank: u32,
+    /// Duration in lines of a short JPEG sync pulse, zero for level sync.
+    pulse: u32,
+    /// The edge into the selected level ends the pulse.
+    trailing: bool,
     /// Whether `LINE` and `VSYNC` are raised for this frame.
     flags: bool,
 }
 
 impl FrameRun {
     fn vsync(&self) -> u64 {
+        self.blank_start() + if self.trailing { self.pulse_ticks() } else { 0 }
+    }
+
+    fn pulse_ticks(&self) -> u64 {
+        u64::from(self.pulse) * self.line_period
+    }
+
+    fn blank_start(&self) -> u64 {
         self.start + u64::from(self.lines) * self.line_period
     }
 
@@ -484,13 +504,24 @@ impl State {
             sr |= SR_FNE;
         }
         match self.frame {
-            Some(f) if self.ticks >= f.start && self.ticks < f.vsync() => {
+            Some(f) if self.ticks >= f.start && self.ticks < f.blank_start() => {
                 let into = (self.ticks - f.start) % f.line_period;
                 if into >= u64::from(f.line_samples) {
                     sr |= SR_HSYNC;
                 }
             }
             _ => sr |= SR_VSYNC | SR_HSYNC,
+        }
+        if let Some(f) = self.frame
+            && f.pulse != 0
+        {
+            let asserted =
+                self.ticks >= f.blank_start() && self.ticks < f.blank_start() + f.pulse_ticks();
+            if asserted != f.trailing {
+                sr |= SR_VSYNC;
+            } else {
+                sr &= !SR_VSYNC;
+            }
         }
         sr
     }
@@ -830,13 +861,20 @@ impl Shared {
         if err && capture_on {
             s.regs.ris |= IT_ERR;
         }
+        // Only a short pulse has both edges inside the blank, with
+        // no HREF data between them. Keep level sync for other streams.
+        let t = frame.timing;
+        let pulsed =
+            !ess && cr & CR_JPEG != 0 && frame.jpeg && (1..t.v_blank).contains(&t.vsync_lines);
         let run = FrameRun {
             start: at,
             lines,
             line_samples: frame.line_samples,
             last_len: frame.lines.last().map_or(0, |l| l.len() as u32),
             line_period: frame.line_period(),
-            v_blank: frame.timing.v_blank,
+            v_blank: t.v_blank,
+            pulse: if pulsed { t.vsync_lines } else { 0 },
+            trailing: pulsed && (cr & CR_VSPOL != 0) != t.vsync_high_blank,
             flags: if ess { seen && capture_on } else { true },
         };
         s.frame = Some(run);
@@ -864,7 +902,7 @@ impl Shared {
         let ess = cr & CR_ESS != 0;
         let t = frame.timing;
         let hs_ok = ess || (cr & CR_HSPOL != 0) != t.hsync_high_valid;
-        let vs_ok = ess || (cr & CR_VSPOL != 0) == t.vsync_high_blank;
+        let vs_ok = ess || run.pulse != 0 || (cr & CR_VSPOL != 0) == t.vsync_high_blank;
         let l = run.line_period;
         let w = u64::from(run.line_samples);
         // `(first sample's tick, samples)`, the lines the interface latches.
@@ -1436,7 +1474,8 @@ impl Device for Dcmi {
                 w.write_bool(c.aborted)?;
             }
         }
-        Ok(())
+        w.write_u32(s.frame.map_or(0, |f| f.pulse))?;
+        w.write_bool(s.frame.is_some_and(|f| f.trailing))
     }
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
@@ -1467,6 +1506,8 @@ impl Device for Dcmi {
                 last_len: r.read_u32()?,
                 line_period: r.read_u64()?,
                 v_blank: r.read_u32()?,
+                pulse: 0,
+                trailing: false,
                 flags: r.read_bool()?,
             };
             if f.line_period == 0 {
@@ -1503,6 +1544,18 @@ impl Device for Dcmi {
                 return Err(bad("words its arrival table does not account for"));
             }
             s.capture = Some(c);
+        }
+        let pulse = r.read_u32()?;
+        let trailing = r.read_bool()?;
+        if pulse != 0 || trailing {
+            let Some(f) = &mut s.frame else {
+                return Err(bad("a sync pulse without a frame"));
+            };
+            if pulse == 0 || pulse >= f.v_blank {
+                return Err(bad("a sync pulse outside vertical blanking"));
+            }
+            f.pulse = pulse;
+            f.trailing = trailing;
         }
         {
             let mut st = self.shared.state.lock();
@@ -1589,6 +1642,19 @@ impl Device for Dcmi {
 }
 
 impl Instance for Dcmi {}
+
+/// Upgrade a level-sync snapshot to the pulse-aware format.
+///
+/// # Errors
+///
+/// Returns an error if this step was already registered.
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
+    migrations.register(CLASS_NAME, 1, |r, out| {
+        out.extend_from_slice(r.take(r.remaining())?);
+        out.write_u32(0)?;
+        out.write_bool(false)
+    })
+}
 
 /// Add [`CLASS`] to a registry.
 ///
