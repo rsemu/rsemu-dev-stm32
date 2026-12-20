@@ -1,4 +1,10 @@
-//! The STM32U5 global TrustZone controller (GTZC).
+//! The STM32U5 and STM32H573 global TrustZone controllers (GTZC).
+//!
+//! On STM32H573, `variant = "h573"` selects the single instance at
+//! `0x4003_2400`. The register topology and 512-byte SRAM blocks match
+//! GTZC1, with different peripheral bits and SRAM lengths. See ST RM0481
+//! Rev 6 §§3.6 and 5 and ST CMSIS `stm32h573xx.h` (Apache-2.0,
+//! 884b8dc7), `GTZC_CFGR1..4_*_Pos` and `GTZC_*_BASE_NS`.
 //!
 //! One class, `st.gtzc`, for each of the U5's two instances (RM0456 Rev 7
 //! §5.3, Tables 28–30): `variant = "u5-gtzc1"` at `0x4003_2400` (TZSC, TZIC
@@ -275,11 +281,13 @@ pub enum Variant {
     /// HSPI1, DCACHE2, JPEG) and MPCBB1, 2, 3, 5 and 6 over SRAM1 768 KiB,
     /// SRAM2 64 KiB, SRAM3 832 KiB, SRAM5 832 KiB and SRAM6 512 KiB.
     U5g9Gtzc1,
+    /// STM32H573 single controller with three SRAM protection blocks.
+    H573,
 }
 
 impl Variant {
     /// Every spelling a machine file may write.
-    pub const NAMES: &'static [&'static str] = &["u5-gtzc1", "u5-gtzc2", "u5g9-gtzc1"];
+    pub const NAMES: &'static [&'static str] = &["u5-gtzc1", "u5-gtzc2", "u5g9-gtzc1", "h573"];
 
     /// The spelling a machine file writes.
     #[must_use]
@@ -288,6 +296,7 @@ impl Variant {
             Variant::U5Gtzc1 => "u5-gtzc1",
             Variant::U5Gtzc2 => "u5-gtzc2",
             Variant::U5g9Gtzc1 => "u5g9-gtzc1",
+            Variant::H573 => "h573",
         }
     }
 
@@ -296,6 +305,7 @@ impl Variant {
             "u5-gtzc1" => Some(Variant::U5Gtzc1),
             "u5-gtzc2" => Some(Variant::U5Gtzc2),
             "u5g9-gtzc1" => Some(Variant::U5g9Gtzc1),
+            "h573" => Some(Variant::H573),
             _ => None,
         }
     }
@@ -323,6 +333,7 @@ impl Variant {
             // GFXMMU_REG 25, HSPI1_REG 26, DCACHE2_REG 27, JPEG 28
             // (`stm32u5g9xx.h`; RM0456 §5.6.2-§5.6.4).
             Variant::U5g9Gtzc1 => [0x00ff_ffff, 0x0000_0fff, 0x1fff_ffff],
+            Variant::H573 => [u32::MAX, 0xff0f_ff07, 0x05ff_ff03],
         }
     }
 
@@ -341,6 +352,7 @@ impl Variant {
             // IER4 as GTZC1's, plus HSPI1_MEM 20, SRAM6 22, MPCBB6_REG 23,
             // SRAM5 30, MPCBB5_REG 31 (`GTZC_CFGR4_*_Pos`).
             Variant::U5g9Gtzc1 => [tzsc[0], tzsc[1], tzsc[2], 0xffdf_c01f],
+            Variant::H573 => [tzsc[0], tzsc[1], tzsc[2], 0x3f1f_0fdf],
         }
     }
 
@@ -349,6 +361,7 @@ impl Variant {
         match self {
             Variant::U5Gtzc1 | Variant::U5g9Gtzc1 => Flag { reg: 3, bit: 14 },
             Variant::U5Gtzc2 => Flag { reg: 1, bit: 14 },
+            Variant::H573 => Flag { reg: 3, bit: 16 },
         }
     }
 
@@ -357,26 +370,27 @@ impl Variant {
         match self {
             Variant::U5Gtzc1 | Variant::U5g9Gtzc1 => Flag { reg: 3, bit: 15 },
             Variant::U5Gtzc2 => Flag { reg: 1, bit: 15 },
+            Variant::H573 => Flag { reg: 3, bit: 17 },
         }
     }
 
     /// How many `SECCFGR`s the TZSC has.
     const fn tzsc_regs(self) -> usize {
         match self {
-            Variant::U5Gtzc1 | Variant::U5g9Gtzc1 => 3,
+            Variant::U5Gtzc1 | Variant::U5g9Gtzc1 | Variant::H573 => 3,
             Variant::U5Gtzc2 => 1,
         }
     }
 
     /// Whether the TZSC has the watermark registers.
     const fn has_mpcwm(self) -> bool {
-        matches!(self, Variant::U5Gtzc1 | Variant::U5g9Gtzc1)
+        !matches!(self, Variant::U5Gtzc2)
     }
 
     /// How many TZIC registers of each kind.
     const fn tzic_regs(self) -> usize {
         match self {
-            Variant::U5Gtzc1 | Variant::U5g9Gtzc1 => 4,
+            Variant::U5Gtzc1 | Variant::U5g9Gtzc1 | Variant::H573 => 4,
             Variant::U5Gtzc2 => 2,
         }
     }
@@ -388,6 +402,7 @@ impl Variant {
             Variant::U5Gtzc1 => GTZC1_PORTS,
             Variant::U5Gtzc2 => GTZC2_PORTS,
             Variant::U5g9Gtzc1 => GTZC1_U5G9_PORTS,
+            Variant::H573 => H573_PORTS,
         }
     }
 
@@ -398,6 +413,7 @@ impl Variant {
             Variant::U5Gtzc1 => GTZC1_SRAMS,
             Variant::U5Gtzc2 => GTZC2_SRAMS,
             Variant::U5g9Gtzc1 => GTZC1_U5G9_SRAMS,
+            Variant::H573 => H573_SRAMS,
         }
     }
 }
@@ -481,6 +497,112 @@ const fn port(name: &'static str, reg: u8, bit: u8) -> Port {
         bytes: PORT_BYTES,
     }
 }
+
+/// STM32H573 TZSC and TZIC configuration bits, RM0481 §§5.6–5.7.
+/// USB packet memory shares bit 19 with the DRD controller.
+const H573_PORTS: &[Port] = &[
+    port("tim2", 0, 0),
+    port("tim3", 0, 1),
+    port("tim4", 0, 2),
+    port("tim5", 0, 3),
+    port("tim6", 0, 4),
+    port("tim7", 0, 5),
+    port("tim12", 0, 6),
+    port("tim13", 0, 7),
+    port("tim14", 0, 8),
+    port("wwdg", 0, 9),
+    port("iwdg", 0, 10),
+    port("spi2", 0, 11),
+    port("spi3", 0, 12),
+    port("usart2", 0, 13),
+    port("usart3", 0, 14),
+    port("uart4", 0, 15),
+    port("uart5", 0, 16),
+    port("i2c1", 0, 17),
+    port("i2c2", 0, 18),
+    port("i3c1", 0, 19),
+    port("crs", 0, 20),
+    port("usart6", 0, 21),
+    port("usart10", 0, 22),
+    port("usart11", 0, 23),
+    port("hdmicec", 0, 24),
+    port("dac1", 0, 25),
+    port("uart7", 0, 26),
+    port("uart8", 0, 27),
+    port("uart9", 0, 28),
+    port("uart12", 0, 29),
+    port("dts", 0, 30),
+    port("lptim2", 0, 31),
+    port("fdcan1", 1, 0),
+    port("fdcan2", 1, 1),
+    port("ucpd1", 1, 2),
+    port("tim1", 1, 8),
+    port("spi1", 1, 9),
+    port("tim8", 1, 10),
+    port("usart1", 1, 11),
+    port("tim15", 1, 12),
+    port("tim16", 1, 13),
+    port("tim17", 1, 14),
+    port("spi4", 1, 15),
+    port("spi6", 1, 16),
+    port("sai1", 1, 17),
+    port("sai2", 1, 18),
+    port("usb", 1, 19),
+    port("spi5", 1, 24),
+    port("lpuart1", 1, 25),
+    port("i2c3", 1, 26),
+    port("i2c4", 1, 27),
+    port("lptim1", 1, 28),
+    port("lptim3", 1, 29),
+    port("lptim4", 1, 30),
+    port("lptim5", 1, 31),
+    port("lptim6", 2, 0),
+    port("vrefbuf", 2, 1),
+    port("crc", 2, 8),
+    port("cordic", 2, 9),
+    port("fmac", 2, 10),
+    port("ethernet", 2, 11),
+    port("icache", 2, 12),
+    port("dcache1", 2, 13),
+    port("adc", 2, 14),
+    port("dcmi", 2, 15),
+    port("aes", 2, 16),
+    port("hash", 2, 17),
+    port("rng", 2, 18),
+    port("saes", 2, 19),
+    port("pka", 2, 20),
+    port("sdmmc1", 2, 21),
+    port("sdmmc2", 2, 22),
+    port("fmc", 2, 23),
+    port("octospi1", 2, 24),
+    port("ramcfg", 2, 26),
+    Port {
+        region: "pma",
+        ..port("usb-pma", 1, 19)
+    },
+];
+
+/// RM0481 Table 10. One super-block contains 32 blocks of 512 bytes.
+const H573_SRAMS: &[Sram] = &[
+    Sram {
+        name: "sram1",
+        super_blocks: 16,
+        tzic_reg: 3,
+        tzic_bit: 24,
+    },
+    Sram {
+        name: "sram2",
+        super_blocks: 4,
+        tzic_reg: 3,
+        tzic_bit: 26,
+    },
+    Sram {
+        name: "sram3",
+        super_blocks: 20,
+        tzic_reg: 3,
+        tzic_bit: 28,
+    },
+];
 
 /// GTZC1's securable peripherals on a U575/U585: `GTZC_CFGR1..3_*_Pos`.
 const GTZC1_PORTS: &[Port] = &[
@@ -1007,7 +1129,7 @@ impl Shared {
                 self.privc[((o - TZSC_PRIVCFGR1) / 4) as usize].load(Ordering::Relaxed)
             }
             o if variant.has_mpcwm() && (TZSC_MPCWM_FIRST..=TZSC_MPCWM_LAST).contains(&o) => {
-                if !mpcwm_present(o) || !self.tzen {
+                if !mpcwm_present(variant, o) || !self.tzen {
                     return 0;
                 }
                 self.secure_privileged(attrs, variant.tzsc_flag(), || {
@@ -1164,7 +1286,7 @@ impl Shared {
                 raise
             }
             o if variant.has_mpcwm() && (TZSC_MPCWM_FIRST..=TZSC_MPCWM_LAST).contains(&o) => {
-                if !mpcwm_present(o) || !self.tzen {
+                if !mpcwm_present(variant, o) || !self.tzen {
                     return None;
                 }
                 if let Err(flag) = sp(variant.tzsc_flag()) {
@@ -1285,7 +1407,11 @@ impl Shared {
 /// Whether a word in the watermark range is a register a U575/U585 has:
 /// MPCWM1 A/B, MPCWM2 A/B, MPCWM3 A, MPCWM4 A, MPCWM5 A/B (Table 31; the
 /// `GTZC_TZSC_TypeDef` reserves `0x68`, `0x6C`, `0x78` and `0x7C`).
-const fn mpcwm_present(offset: u64) -> bool {
+const fn mpcwm_present(variant: Variant, offset: u64) -> bool {
+    // H573 has both A and B in all four pairs and no fifth pair.
+    if matches!(variant, Variant::H573) {
+        return offset <= 0x7c;
+    }
     !matches!(offset, 0x68 | 0x6c | 0x78 | 0x7c)
 }
 
@@ -1651,6 +1777,28 @@ impl Gtzc {
 
 /// Every link property `st.gtzc` knows, across both instances.
 const ALL_LINKS: &[&str] = &[
+    "tim12",
+    "tim13",
+    "tim14",
+    "i3c1",
+    "usart10",
+    "usart11",
+    "hdmicec",
+    "uart7",
+    "uart8",
+    "uart9",
+    "uart12",
+    "dts",
+    "fdcan2",
+    "spi4",
+    "spi6",
+    "usb",
+    "spi5",
+    "lptim5",
+    "lptim6",
+    "ethernet",
+    "adc",
+    "usb-pma",
     "tim2",
     "tim3",
     "tim4",
@@ -1903,7 +2051,7 @@ macro_rules! links {
                 required: true,
                 summary: "which instance: \"u5-gtzc1\" (TZSC, TZIC, MPCBB1-3), \"u5-gtzc2\" \
                           (TZSC, TZIC, MPCBB4) or \"u5g9-gtzc1\" (a U5F9/U5G9's GTZC1: \
-                          MPCBB1-3, 5 and 6)",
+                          MPCBB1-3, 5 and 6) or \"h573\" (single controller, MPCBB1-3)",
             },
             PropertySpec {
                 name: "tzen",
@@ -1924,7 +2072,29 @@ macro_rules! links {
     };
 }
 
-static PROPERTIES: [PropertySpec; 84] = links!(
+static PROPERTIES: [PropertySpec; ALL_LINKS.len() + 2] = links!(
+    "tim12",
+    "tim13",
+    "tim14",
+    "i3c1",
+    "usart10",
+    "usart11",
+    "hdmicec",
+    "uart7",
+    "uart8",
+    "uart9",
+    "uart12",
+    "dts",
+    "fdcan2",
+    "spi4",
+    "spi6",
+    "usb",
+    "spi5",
+    "lptim5",
+    "lptim6",
+    "ethernet",
+    "adc",
+    "usb-pma",
     "tim2",
     "tim3",
     "tim4",

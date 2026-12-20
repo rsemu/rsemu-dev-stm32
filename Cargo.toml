@@ -1191,6 +1191,7 @@ machine-stm32l4s5 = ["machine-stm32l496", "dev-stm32-dmamux", "dev-stm32-sdmmc",
 # STM32H573 Cortex-M33 user-flash boot, 640 KiB SRAM, H5 clock and
 # power controllers, GPIO, timers, serial buses, DMA, camera and RNG.
 machine-stm32h573 = [
+    "dev-stm32-gtzc",
     "rsemu-cpu-arm", "rsemu-cpu-arm/cpu-arm-v7m", "rsemu-cpu-arm/cpu-arm-v8m",
     "rsemu-cpu-arm/cpu-arm-v7m-fp", "dev-stm32", "dev-stm32-rcc", "dev-stm32-pwr",
     "dev-stm32-exti", "dev-stm32-icache", "dev-stm32-tim", "dev-stm32-wdg",

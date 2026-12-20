@@ -497,7 +497,12 @@ fn the_class_is_registrable_and_agrees_with_its_schema() {
     // Every port and SRAM is a property and a region of the schema, and the
     // class's property list says the same.
     let schema = schema();
-    for v in [Variant::U5Gtzc1, Variant::U5Gtzc2] {
+    for v in [
+        Variant::U5Gtzc1,
+        Variant::U5Gtzc2,
+        Variant::U5g9Gtzc1,
+        Variant::H573,
+    ] {
         for name in v
             .ports()
             .iter()
@@ -649,4 +654,32 @@ fn a_u5g9_gtzc1_snapshot_round_trips_with_cfglockr2() {
     assert_eq!(before, after);
     assert_eq!(peek(&restored, MPCBB5 + 0x14), 0x8_0001);
     assert_eq!(save(&restored), bytes, "an identical state hash");
+}
+
+#[test]
+fn h573_gtzc_layout_and_shared_usb_gate() {
+    let g = Gtzc::with_config(Variant::H573, true);
+    assert_eq!(Variant::H573.register_bytes(), 0x1400);
+    for (base, words) in [(0x800, 16), (0xc00, 4), (0x1000, 20)] {
+        for offset in [0x100, 0x200] {
+            assert_eq!(peek(&g, base + offset + 4 * (words - 1)), u32::MAX);
+            assert_eq!(peek(&g, base + offset + 4 * words), 0);
+        }
+    }
+    for (n, expected) in [u32::MAX, 0xff0f_ff07, 0x05ff_ff03].into_iter().enumerate() {
+        let offset = SECCFGR1 + 4 * n as u64;
+        write(&g, offset, u32::MAX, SP);
+        assert_eq!(peek(&g, offset), expected);
+    }
+    write(&g, IER4, u32::MAX, SP);
+    assert_eq!(peek(&g, IER4), 0x3f1f_0fdf);
+    for name in ["usb", "usb-pma"] {
+        let ram = Arc::new(RamStore::new(64));
+        g.attach(name, &Arc::new(Region::ram(name, ram))).unwrap();
+        gate_write(&g, name, 0, 123, SP).unwrap();
+        assert_eq!(gate_read(&g, name, 0, SP), Ok(123));
+        assert_eq!(gate_read(&g, name, 0, NSP), Ok(0));
+        assert_eq!(peek(&g, SR2), 1 << 19);
+        write(&g, FCR2, 1 << 19, SP);
+    }
 }
