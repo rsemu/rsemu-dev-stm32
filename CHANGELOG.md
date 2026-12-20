@@ -10,6 +10,17 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.7](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.6...v0.3.7) - 2026-12-20
+
+### Added
+
+- *(stm32h573)* boot a Secure first bank and hand off to a Non-secure application
+- *(gtzc)* model the STM32H573 peripheral and SRAM gate layout
+- *(stm32h573)* program flash user options and sector write protection
+
+### Other
+
+- *(dcmi)* borrow cropped rows and batch aligned 8-bit samples
 ## [0.3.6](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.5...v0.3.6) - 2026-12-20
 
 ### Other
