@@ -44,6 +44,21 @@ fn io(region: &RegionRef) -> Arc<dyn MemOps> {
 fn fixture() -> Fixture {
     let bus = Arc::new(UsbBus::new(1));
     let dev = UsbfsPeripheral::with_bus(Arc::clone(&bus));
+    windows(dev, bus)
+}
+
+fn h5_fixture() -> Fixture {
+    let dev = UsbfsPeripheral::new(
+        &Props::new()
+            .with("bus", Value::from("usb"))
+            .with("variant", Value::from("h5")),
+    )
+    .unwrap();
+    let bus = Arc::clone(dev.core().bus());
+    windows(dev, bus)
+}
+
+fn windows(dev: UsbfsPeripheral, bus: Arc<UsbBus>) -> Fixture {
     let regs = io(&Device::region(&dev, "regs").expect("the register block"));
     let pma = io(&Device::region(&dev, "pma").expect("the packet memory"));
     Fixture {
@@ -1015,6 +1030,81 @@ fn only_the_two_interrupt_pins_connect() {
 // ---------------------------------------------------------------------------
 // Snapshot, schema, registry
 // ---------------------------------------------------------------------------
+
+#[test]
+fn h573_uses_a_fixed_descriptor_table_and_word_accesses() {
+    let f = h5_fixture();
+    assert_eq!(f.pma.constraints().min, Width::U32);
+    assert_eq!(f.pma.constraints().max, Width::U32);
+    assert_eq!(f.regs.constraints().min, Width::U32);
+    let wr = |off, value: u32| f.regs.write(off, &value.to_le_bytes(), MemAttrs::DEFAULT);
+    assert_eq!(wr(OFF_BTABLE, 0x140), Err(BusError::BadAccess));
+    assert_eq!(wr(OFF_CNTR, 1 << 31), Err(BusError::BadAccess), "host mode");
+    wr(OFF_CNTR, 4).unwrap();
+    assert_eq!(f.rd(OFF_CNTR), 0, "SUSPRDY is read-only");
+    wr(OFF_CNTR, 8).unwrap();
+    assert_eq!(f.rd(OFF_CNTR), 12, "SUSPEN sets SUSPRDY");
+    f.core().set_can_enable(true);
+    f.pma_write(0x7fc, &[1, 2, 3, 4]);
+    assert_eq!(f.pma_read(0x7fc, 4), [1, 2, 3, 4]);
+    Device::reset(&f.dev, ResetKind::Cold);
+    assert_eq!(f.pma_read(0x7fc, 4), [0; 4]);
+    f.pma_write(0x7fc, &[4, 3, 2, 1]);
+    assert_eq!(f.pma_read(0x7fc, 4), [4, 3, 2, 1]);
+}
+
+#[test]
+fn h573_restores_a_pending_endpoint_in_the_upper_half_of_packet_memory() {
+    let f = h5_fixture();
+    let wr = |off, value: u32| {
+        f.regs
+            .write(off, &value.to_le_bytes(), MemAttrs::DEFAULT)
+            .unwrap()
+    };
+    wr(OFF_CNTR, 0x8400);
+    wr(OFF_BCDR, 0x8000);
+    f.bus.reset_port(0);
+    f.bus.set_enabled(0, true);
+    wr(OFF_ISTR, 0);
+    wr(OFF_DADDR, 0x80);
+    // EP7 RXBD at 8 * 7 + 4. One 32-byte block. Word-aligned RX at 0x7e0.
+    f.pma_write(60, &0x8000_07e0u32.to_le_bytes());
+    wr(28, 0x3007);
+    let payload = [1, 2, 3, 4, 5, 6, 7];
+    assert_eq!(
+        f.bus.write(DeviceAddress::DEFAULT, 7, &payload).status,
+        Status::Ack
+    );
+    assert_eq!(f.rd(OFF_ISTR), 0x8017);
+    assert_eq!(f.core().irq_level(), Level::High);
+
+    let mut shape = MachineShape::new();
+    shape.add_device("usb", CLASS_NAME).unwrap();
+    let mut w = StateWriter::new(shape);
+    {
+        let mut chunk = w.chunk("usb", CLASS_NAME, STATE_VERSION).unwrap();
+        Device::save(&f.dev, &mut chunk).unwrap();
+    }
+    let bytes = w.to_vec().unwrap();
+    let reader = StateReader::new(&bytes).unwrap();
+    let chunk = reader
+        .load("usb", CLASS_NAME, STATE_VERSION, &Migrations::new())
+        .unwrap();
+    assert!(
+        Device::load(&fixture().dev, &mut chunk.reader()).is_err(),
+        "layouts differ"
+    );
+    let restored = h5_fixture();
+    Device::load(&restored.dev, &mut chunk.reader()).unwrap();
+    assert_eq!(restored.core().irq_level(), Level::High);
+    assert_eq!(restored.pma_read(60, 4), 0x8007_07e0u32.to_le_bytes());
+    assert_eq!(restored.pma_read(0x7e0, payload.len()), payload);
+    restored
+        .regs
+        .write(28, &7u32.to_le_bytes(), MemAttrs::DEFAULT)
+        .unwrap();
+    assert_eq!(restored.core().irq_level(), Level::Low);
+}
 
 #[test]
 fn a_snapshot_round_trips() {

@@ -1,17 +1,35 @@
-//! The STM32 **USB full-speed device** peripheral — the `USB` block of the
-//! STM32F0x2 and the STM32WB, not the dwc2 OTG core.
+//! STM32 **USB full-speed device** for the STM32F0x2, STM32WB and
+//! STM32H573 (USB DRD FS in device mode).
 //!
-//! One class, `st.usbfs`. This is ST's device-only controller: eight endpoint
-//! registers, a 1 KiB packet-buffer memory the endpoints draw their buffers
-//! from, and a buffer-descriptor table in that memory that says where each
-//! buffer is. It is a **peripheral, never a host** — there is no `HPRT`, no
-//! channel list, nothing that drives a bus — so it plugs into [`UsbBus`] as a
+//! One class, `st.usbfs`. The controller has eight endpoint registers,
+//! packet-buffer memory and a buffer-descriptor table in that memory.
+//! It plugs into [`UsbBus`] as a
 //! [`UsbDevice`] and a modelled host enumerates it, exactly the way the
 //! [`dwc2`](https://docs.rs/rsemu-dev-usb/latest/rsemu_dev_usb/dwc2/) gadget does. That is the whole reason it
 //! belongs here rather than being faked: the firmware under test is a USB
 //! device stack, and the thing it talks to is the register file below.
 //!
-//! # One class, two families
+//! # STM32H573 device mode
+//!
+//! `variant = "h5"` selects the USB DRD FS device registers from ST RM0481.
+//! The low halves of CHEPnR match the EPnR fields below. VTRX and VTTX
+//! report completed transactions. The single `irq` line follows the enabled
+//! ISTR flags. SUSPEN sets SUSPRDY synchronously. Host mode, the 512-byte
+//! isochronous threshold interrupt and the host-only upper register bits
+//! are unsupported.
+//!
+//! The H573 has a 2 KiB PMA accessed as aligned words. The descriptor table
+//! starts at zero, with no BTABLE register. Each entry holds two little-endian
+//! words TXBD and RXBD. Bits 15:0 contain a word-aligned byte address,
+//! bits 25:16 the packet count and bits 31:26 the receive block allocation.
+//! The same transaction engine can therefore access their halves as the
+//! address and count pairs described below.
+//!
+//! Sources include ST CMSIS `stm32h573xx.h` (Apache-2.0, 884b8dc7),
+//! USB_DRD_TypeDef, USB_DRD_PMABuffDescTypeDef and USB_DRD_PMA_SIZE,
+//! and ST `stm32h5xx_ll_usb.h` (BSD-3-Clause, d38485c5), PMA API.
+//!
+//! # F0x2 and WB (default)
 //!
 //! RM0091 §30 (STM32F04x/F072/F078) and RM0434 §40 (STM32WB) describe the same
 //! block in the same words — the register descriptions and the register map
@@ -186,6 +204,24 @@ pub const REGISTER_BYTES: u64 = 0x60;
 /// Memory is 1024 bytes, structured as 512 half-words of 16 bits" (RM0434
 /// §40.4.1; RM0091 §30.4.1 says "up to").
 pub const PMA_BYTES: u64 = 0x400;
+
+/// STM32H573 USB DRD FS packet-buffer memory.
+pub const H5_PMA_BYTES: u64 = 0x800;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Legacy,
+    H5,
+}
+
+impl Layout {
+    fn pma_bytes(self) -> u64 {
+        match self {
+            Self::Legacy => PMA_BYTES,
+            Self::H5 => H5_PMA_BYTES,
+        }
+    }
+}
 
 /// How much of the packet memory is USB's while the F0x2's CAN clock runs:
 /// "When the CAN peripheral clock is enabled in the RCC_APB1ENR register, only
@@ -430,6 +466,7 @@ fn crc16(data: &[u8]) -> u16 {
 /// Everything the guest and the bus can see or change.
 #[derive(Debug, Clone)]
 struct State {
+    layout: Layout,
     /// The eight endpoint registers.
     ep: [u16; ENDPOINTS],
     cntr: u16,
@@ -484,8 +521,9 @@ struct State {
 }
 
 impl State {
-    fn reset() -> State {
+    fn reset(layout: Layout) -> State {
         State {
+            layout,
             ep: [0; ENDPOINTS],
             cntr: CNTR_RESET,
             istr: 0,
@@ -493,8 +531,8 @@ impl State {
             btable: 0,
             lpmcsr: 0,
             bcdr: 0,
-            pma: vec![0; PMA_BYTES as usize],
-            usb_pma_len: PMA_BYTES as usize,
+            pma: vec![0; layout.pma_bytes() as usize],
+            usb_pma_len: layout.pma_bytes() as usize,
             dbl_live: 0,
             fnum: 0,
             lsof: 0,
@@ -708,7 +746,12 @@ impl State {
     /// §40.6.2's notes on each location.
     fn slot(&self, n: usize, slot: usize) -> (u16, u16) {
         let e = self.btable_entry(n).wrapping_add((slot as u16) * 4);
-        (self.pma_u16(e), e.wrapping_add(2))
+        let address = self.pma_u16(e);
+        let address = match self.layout {
+            Layout::Legacy => address,
+            Layout::H5 => address & !3,
+        };
+        (address, e.wrapping_add(2))
     }
 
     /// Copy a received data packet into descriptor slot `slot` of register `n`
@@ -971,6 +1014,7 @@ fn bcd_status(bcdr: u16, port: PortType) -> u16 {
 /// The USB device controller: the register file, the packet memory and the
 /// gadget that is this block seen from the bus.
 pub struct Usbfs {
+    layout: Layout,
     state: Mutex<State>,
     gate: ClockGate,
     /// The `irq` output (`USB_LP`), connected at realize time.
@@ -1028,8 +1072,13 @@ impl Usbfs {
     /// battery-charging detection finds.
     #[must_use]
     pub fn with_port_type(bus: Arc<UsbBus>, port: u8, port_type: PortType) -> Arc<Usbfs> {
+        Self::with_layout(bus, port, port_type, Layout::Legacy)
+    }
+
+    fn with_layout(bus: Arc<UsbBus>, port: u8, port_type: PortType, layout: Layout) -> Arc<Usbfs> {
         let me = Arc::new(Usbfs {
-            state: Mutex::with_rank(LockRank::DEVICE, State::reset()),
+            layout,
+            state: Mutex::with_rank(LockRank::DEVICE, State::reset(layout)),
             gate: ClockGate::new(),
             irq: Mutex::with_rank(LockRank::WIRE, None),
             irq_hp: Mutex::with_rank(LockRank::WIRE, None),
@@ -1165,6 +1214,9 @@ impl Usbfs {
 
     /// Drive the `can-enable` input directly — the route a test takes.
     pub fn set_can_enable(&self, high: bool) {
+        if self.layout == Layout::H5 {
+            return;
+        }
         self.can.store(high, Ordering::Relaxed);
         self.state.lock().usb_pma_len = Usbfs::usb_pma_len(high);
     }
@@ -1180,7 +1232,9 @@ impl Usbfs {
     /// Replace the state wholesale (reset, snapshot load), keeping the one
     /// field that follows a wire rather than the guest.
     fn set_state(&self, mut state: State) {
-        state.usb_pma_len = Usbfs::usb_pma_len(self.can.load(Ordering::Relaxed));
+        if self.layout == Layout::Legacy {
+            state.usb_pma_len = Usbfs::usb_pma_len(self.can.load(Ordering::Relaxed));
+        }
         let mut slot = self.state.lock();
         *slot = state;
         self.publish(&slot);
@@ -1319,7 +1373,7 @@ impl Usbfs {
         // The tick survives: it is this block's cursor in a clock domain that
         // does not rewind because a block on it was reset.
         let tick = self.state.lock().tick;
-        let mut state = State::reset();
+        let mut state = State::reset(self.layout);
         state.tick = tick;
         self.set_state(state);
     }
@@ -1336,7 +1390,7 @@ impl Usbfs {
             OFF_ISTR => state.istr_value(),
             OFF_FNR => state.fnr_value(),
             OFF_DADDR => state.daddr,
-            OFF_BTABLE => state.btable,
+            OFF_BTABLE if self.layout == Layout::Legacy => state.btable,
             OFF_LPMCSR => state.lpmcsr,
             OFF_BCDR => state.bcdr | bcd_status(state.bcdr, self.port_type),
             _ => return None,
@@ -1362,7 +1416,7 @@ impl Usbfs {
             // Every bit is `r`; the write decodes and changes nothing.
             OFF_FNR => {}
             OFF_DADDR => state.daddr = value & DADDR_WRITABLE,
-            OFF_BTABLE => state.btable = value & BTABLE_WRITABLE,
+            OFF_BTABLE if self.layout == Layout::Legacy => state.btable = value & BTABLE_WRITABLE,
             OFF_LPMCSR => {
                 state.lpmcsr = (state.lpmcsr & !LPMCSR_WRITABLE) | (value & LPMCSR_WRITABLE);
             }
@@ -1742,7 +1796,13 @@ impl Usbfs {
 fn write_cntr(state: &mut State, value: u16) {
     let old = state.cntr;
     let new = value & CNTR_WRITABLE & !CNTR_L1RESUME;
-    state.cntr = new;
+    // On H5 bit 2 reports effective suspend (SUSPRDY). There is
+    // no separately writable LP_MODE. Traffic clears it in wake().
+    state.cntr = if state.layout == Layout::H5 {
+        (new & !CNTR_LP_MODE) | ((new & CNTR_FSUSP) >> 1)
+    } else {
+        new
+    };
     let rose = new & !old;
     if rose & CNTR_FRES != 0 {
         state.usb_reset();
@@ -1995,6 +2055,14 @@ impl MemOps for Regs {
             // guest-visible effects with no harmless form (`ROADMAP.md` §15).
             return Err(BusError::BadAccess);
         }
+        // A request for H5 host mode cannot be serviced by a USB device.
+        if self.core.layout == Layout::H5
+            && offset == OFF_CNTR
+            && src.len() == 4
+            && src[3] & 0x80 != 0
+        {
+            return Err(BusError::BadAccess);
+        }
         let lane = (offset & 0x3) as usize;
         if lane >= 2 {
             // The reserved high half of the word: a write is dropped.
@@ -2032,6 +2100,9 @@ impl MemOps for Regs {
     }
 
     fn constraints(&self) -> AccessConstraints {
+        if self.core.layout == Layout::H5 {
+            return AccessConstraints::word(Width::U32, Endian::Little);
+        }
         // Half-word and word, naturally aligned: these registers are sixteen
         // bits and the manual's drivers reach them as `uint16_t` or `uint32_t`.
         AccessConstraints::word(Width::U32, Endian::Little).with_widths(Width::U16, Width::U32)
@@ -2084,6 +2155,9 @@ impl MemOps for Pma {
     }
 
     fn constraints(&self) -> AccessConstraints {
+        if self.core.layout == Layout::H5 {
+            return AccessConstraints::word(Width::U32, Endian::Little);
+        }
         // "The packet memory should be accessed only by byte (8-bit) or
         // half-word (16-bit) accesses. Word (32-bit) accesses are not allowed"
         // (RM0434 §40.6.2, RM0091 §30.6.2). What a word access does on silicon
@@ -2136,6 +2210,7 @@ impl UsbfsPeripheral {
     /// Properties:
     ///
     /// * `bus` — the named [`UsbBus`] this device plugs into. Required.
+    /// * `variant` — `legacy` (F0x2/WB, default) or `h5` (H573 device mode).
     /// * `port` — which port of `bus` it occupies. Defaults to 0.
     /// * `port-type` — what the cable is plugged into, for `BCDR`'s battery
     ///   charging detection: `sdp` (a standard host port, the default), `cdp`,
@@ -2146,12 +2221,22 @@ impl UsbfsPeripheral {
     /// # Errors
     ///
     /// [`Error::Property`] for an unknown or missing property, and
-    /// [`Error::Config`] for a `port-type` that is not one of those.
+    /// [`Error::Config`] for an unknown `variant` or `port-type`.
     pub fn new(props: &Props) -> Result<UsbfsPeripheral> {
         let mut r = props.reader();
         let bus_name = String::from(r.require_str("bus")?);
         let port = r.or_range("port", 0u64, 0..=u64::from(u8::MAX))?;
         let port_type_name = r.or_str("port-type", "sdp")?;
+        let layout = match r.or_str("variant", "legacy")? {
+            "legacy" => Layout::Legacy,
+            "h5" => Layout::H5,
+            name => {
+                return Err(Error::Config {
+                    at: String::from("variant"),
+                    message: format!("expected legacy or h5, got {name:?}"),
+                });
+            }
+        };
         r.touch("clock");
         r.finish()?;
         let Some(port_type) = PortType::from_name(port_type_name) else {
@@ -2165,9 +2250,9 @@ impl UsbfsPeripheral {
             });
         };
         let bus = buses::attach(props, &bus_name, (port as u8).saturating_add(1))?;
-        Ok(UsbfsPeripheral::with_bus_port_type(
-            bus, port as u8, port_type,
-        ))
+        Ok(Self::from_core(Usbfs::with_layout(
+            bus, port as u8, port_type, layout,
+        )))
     }
 
     /// A peripheral on a bus the caller already holds, on port zero of it.
@@ -2185,7 +2270,10 @@ impl UsbfsPeripheral {
     /// The same, with the cable plugged into `port_type`.
     #[must_use]
     pub fn with_bus_port_type(bus: Arc<UsbBus>, port: u8, port_type: PortType) -> UsbfsPeripheral {
-        let core = Usbfs::with_port_type(bus, port, port_type);
+        Self::from_core(Usbfs::with_port_type(bus, port, port_type))
+    }
+
+    fn from_core(core: Arc<Usbfs>) -> Self {
         let regs = Arc::new(Region::io(
             "usbfs",
             REGISTER_BYTES,
@@ -2195,7 +2283,7 @@ impl UsbfsPeripheral {
         ));
         let pma = Arc::new(Region::io(
             "usbfs-pma",
-            PMA_BYTES,
+            core.layout.pma_bytes(),
             Arc::new(Pma {
                 core: Arc::clone(&core),
             }) as Arc<dyn MemOps>,
@@ -2257,7 +2345,7 @@ impl Device for UsbfsPeripheral {
     }
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
-        let mut state = State::reset();
+        let mut state = State::reset(self.core.layout);
         for ep in &mut state.ep {
             *ep = r.read_u16()?;
         }
@@ -2268,11 +2356,16 @@ impl Device for UsbfsPeripheral {
         state.lpmcsr = r.read_u16()?;
         state.bcdr = r.read_u16()?;
         let pma = r.read_bytes()?;
-        if pma.len() != PMA_BYTES as usize {
+        if state.layout == Layout::H5 && state.btable != 0 {
+            return Err(Error::State(String::from(
+                "H5 USB descriptor table must start at zero",
+            )));
+        }
+        if pma.len() != state.pma.len() {
             return Err(Error::State(format!(
                 "snapshot has a {}-byte USB packet memory, this block has {}",
                 pma.len(),
-                PMA_BYTES
+                state.pma.len()
             )));
         }
         state.pma.copy_from_slice(pma);
@@ -2310,7 +2403,7 @@ impl Device for UsbfsPeripheral {
         if let Some(pin) = gate::sink(&self.core, port, sources) {
             return Some(pin);
         }
-        if port != pin::CAN_ENABLE {
+        if port != pin::CAN_ENABLE || self.core.layout == Layout::H5 {
             return None;
         }
         let pin = Arc::new(CanPin {
@@ -2387,8 +2480,14 @@ impl Instance for UsbfsPeripheral {}
 pub static CLASS: DeviceClass = DeviceClass {
     name: CLASS_NAME,
     version: STATE_VERSION,
-    summary: "STM32 USB full-speed device peripheral (the F0x2 and STM32WB USB block)",
+    summary: "STM32 USB full-speed device peripheral (F0x2, STM32WB and H573)",
     properties: &[
+        PropertySpec {
+            name: "variant",
+            kind: ValueKind::Str,
+            required: false,
+            summary: "legacy (F0x2 and WB, default) or h5 (H573 USB DRD FS device mode)",
+        },
         PropertySpec {
             name: "bus",
             kind: ValueKind::Str,
@@ -2436,6 +2535,7 @@ pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
 #[must_use]
 pub fn schema() -> ClassSchema {
     let schema = ClassSchema::new(CLASS_NAME)
+        .prop(PropSchema::new("variant", ValueKind::Str).values(&["legacy", "h5"]))
         .prop(PropSchema::new("bus", ValueKind::Str).required())
         .prop(PropSchema::new("port", ValueKind::Uint).range(0, u64::from(u8::MAX)))
         .prop(PropSchema::new("port-type", ValueKind::Str).values(&PortType::NAMES))
