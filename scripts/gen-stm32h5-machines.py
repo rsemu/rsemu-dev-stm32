@@ -60,7 +60,12 @@ BASE = dict(apb1=0x40000000, apb1h=0x40000000, apb2=0x40010000,
             ahb1=0x40020000, ahb2=0x42020000, apb3=0x44000000, ahb3=0x44020000)
 
 
-def body():
+def body(secure=False):
+    boot = 'vtor = 0x08000000'
+    if secure:
+        boot = ('vtor = 0x0c000000\n'
+                '    security = "trustzone", idau = "stm32u5", sau-regions = 8, mpu-regions = 8')
+    tzen = ", tzen = true" if secure else ""
     lines = ['''
   osc hse = hse-hz Hz
   osc lsi = 32000 Hz
@@ -76,7 +81,7 @@ def body():
   space mem { width = 32 }
   object cpu "cpu.arm.v7m" {
     clock = hclk, space = mem, part = "cortex-m33f"
-    priority-bits = 4, systick-ref-div = 8, vtor = 0x08000000
+    priority-bits = 4, systick-ref-div = 8, ''' + boot + '''
   }
   object rcc "st.rcc" {
     clock = hse, variant = "h5", lsi = 32000, lse = 32768
@@ -86,12 +91,11 @@ def body():
     system-reset = system-reset
   }
   object pwr "st.pwr" { clock = hclk, variant = "h5" }
-  object eflash "st.flash" { clock = hse * 16000000 / hse-hz, variant = "h5", size = 2M, image = firmware }
+  object eflash "st.flash" { clock = hse * 16000000 / hse-hz, variant = "h5", size = 2M, image = firmware''' + tzen + ''' }
   object sram1 "ram" { size = 256K }
   object sram2 "ram" { size = 64K }
   object sram3 "ram" { size = 320K }
-  object bkpsram "ram" { size = 4K }
-  object devinfo "st.devinfo" {
+''' + ('' if secure else '  object bkpsram "ram" { size = 4K }\n') + '''  object devinfo "st.devinfo" {
     size = 16, seed = seed, uid-offset = 0, flash-size-offset = 12
     flash-kb = 2048, package-offset = 14
   }''']
@@ -181,9 +185,37 @@ def body():
            "ahb2", 0xC000, 0x2C, 12, 108)
     requests.append(("dcmi.dma", 108))
     for n, irq in [(1, 27), (2, 90)]:
-        device(f"gpdma{n}", "st.gpdma", 'clock = hclk, space = mem, variant = "h5"',
+        props = 'clock = hclk, space = mem, variant = "h5"'
+        device(f"gpdma{n}", "st.gpdma", props + tzen,
                "ahb1", (n - 1) * 0x1000, 0x1000, n - 1)
         wires.extend(f"gpdma{n}.irq{i} -> cpu.irq{irq + i}" for i in range(8))
+
+    if secure:
+        # RM0481 Fig. 2, §§3.6 and 5. These IDAU ranges agree with the
+        # Cortex-M33's STM32U5 mode for the internal regions mapped here.
+        # Both address aliases go through the same device or controller.
+        # BKPSRAM needs MPCWM4, which the current gates do not implement.
+        direct = {"eflash.array", "eflash", "devinfo", "rcc", "pwr", "exti",
+                  "gpdma1", "gpdma2", *("gpio" + p for p in "abcdefghi")}
+        links = []
+        aliases = []
+        for addr, size, name in maps:
+            if name == "bkpsram":
+                continue
+            if name not in direct:
+                port = name.replace(".", "-")
+                links.append(f"{port} = {name.split('.')[0]}")
+                name = "gtzc." + port
+            aliases.append((addr, size, name))
+            if name != "devinfo":
+                delta = 0x04000000 if name == "eflash.array" else 0x10000000
+                aliases.append((addr + delta, size, name))
+        lines.extend(['  object gtzc "st.gtzc" {', '    variant = "h573", tzen = true'])
+        for i in range(0, len(links), 4):
+            lines.append("    " + ", ".join(links[i:i + 4]))
+        lines.append("  }")
+        maps = aliases + [(addr, "0x1400", "gtzc") for addr in (0x40032400, 0x50032400)]
+        wires.extend(["eflash.irq-s -> cpu.irq7", "gtzc.irq -> cpu.irq8"])
 
     lines.append("")
     lines.extend(f"  map mem {addr:#010x} size {size:>5} = {name}" for addr, size, name in sorted(maps))
@@ -205,11 +237,18 @@ def body():
 
 def main(directory):
     args = [f"{k} = {v}" for k, v in PARAMS.items()]
-    text = HEADER + '\nmachine "stm32h573" {\n'
-    text += "".join("  param " + arg + "\n" for arg in args)
-    (directory / "stm32h573.machine").write_text(text + body())
-    text = HEADER + "\ntemplate stm32h573(" + ", ".join(args) + ") {\n"
-    (directory / "stm32h573-chip.machine").write_text(text + body())
+    for secure in (False, True):
+        name = "stm32h573-tz" if secure else "stm32h573"
+        header = HEADER
+        if secure:
+            header = HEADER.replace("non-secure user-flash", "Secure user-flash")
+            header += "# Bank 1 is Secure and bank 2 Non-secure (RM0481 §§3.6, 7.6).\n"
+        layout = body(secure)
+        text = header + f'\nmachine "{name}" {{\n'
+        text += "".join("  param " + arg + "\n" for arg in args)
+        (directory / f"{name}.machine").write_text(text + layout)
+        text = header + f"\ntemplate {name}(" + ", ".join(args) + ") {\n"
+        (directory / f"{name}-chip.machine").write_text(text + layout)
 
 
 if __name__ == "__main__":

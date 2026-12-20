@@ -1,10 +1,11 @@
 //! The STM32 embedded flash interface.
 //!
-//! The H573's non-secure interface (`variant = "h5"`) has its own
+//! The H573's interface (`variant = "h5"`) has its own
 //! register layout over the two-bank quad-word engine. It supports
 //! flash latency, locked and unlocked programming, sector and bank erase,
-//! status, interrupts and the selected boot option values. Option writes,
-//! secure boot, OTP, forced partial writes and bank swapping are absent.
+//! status, interrupts, user option writes and sector protection. With
+//! `tzen = true`, the first bank boots Secure and the second is Non-secure.
+//! OTP, forced partial writes, lifecycle changes and bank swapping are absent.
 //! See the H5 implementation for sources and error mapping.
 //!
 //! `st.flash` is the controller in front of the on-chip flash array: the wait
@@ -811,7 +812,7 @@ pub enum Variant {
     /// RM0490 §4: the STM32C0 — the WB's one-bank shape with 2 KiB pages,
     /// 512-byte `PCROP` subpages, no second CPU and a CPU mass erase.
     C0,
-    /// RM0481, STM32H573 in non-secure user-flash boot configuration.
+    /// RM0481, STM32H573 in a user-flash boot configuration.
     H5,
 }
 
@@ -2103,7 +2104,7 @@ impl Shared {
         let eop_needs_ie = self.variant.is_u5() || self.variant.is_one_bank();
         // A U5's Secure operation ends in `SECSR`, under `SECCR.EOPIE`;
         // `BSY` above is the one both sets show.
-        let (eop_sr, eop_cr) = if self.variant.is_u5() && state.op_secure {
+        let (eop_sr, eop_cr) = if self.variant.uses_quad_words() && state.op_secure {
             (U5_SECSR, U5_SECCR)
         } else {
             (sr, self.cr_offset())
@@ -2432,6 +2433,22 @@ impl Shared {
     /// two relaxed loads and without the state lock, because this is an
     /// instruction fetch on a Cortex-M board.
     fn read_array(&self, offset: u64, dst: &mut [u8], attrs: MemAttrs) -> MemResult {
+        // RM0481 Tables 60-61. This board fixes the first bank Secure and
+        // the second Non-secure, so even instruction fetches need no lock.
+        if self.tzen && self.variant == Variant::H5 && !attrs.debug {
+            let allowed = if attrs.secure {
+                offset.saturating_add(dst.len() as u64) <= BANK
+            } else {
+                offset >= BANK
+            };
+            if !allowed {
+                if attrs.is_fetch() {
+                    return Err(BusError::Protected);
+                }
+                dst.fill(0);
+                return Ok(());
+            }
+        }
         if !attrs.debug
             && self.variant.is_f4()
             && self.next_event.load(Ordering::Relaxed) != u64::MAX
@@ -3641,7 +3658,9 @@ impl Shared {
         // than the last key written, so a snapshot of the bus never carries it.
         let write_only = match self.variant {
             Variant::F4 => offset == F4_KEYR || offset == F4_OPTKEYR,
-            Variant::H5 => return h5::read(&state, offset),
+            Variant::H5 => {
+                return h5::read(&state, offset, self.tzen && (attrs.secure || attrs.debug));
+            }
             Variant::U5 => {
                 matches!(
                     offset,
@@ -3706,7 +3725,7 @@ impl Shared {
                 Variant::F4 => self
                     .write_f4(&mut state, offset, value)
                     .map(|()| After::default()),
-                Variant::H5 => self.write_h5(&mut state, offset, value),
+                Variant::H5 => self.write_h5(&mut state, offset, value, attrs),
                 Variant::U5 => self.write_u5(&mut state, offset, value, attrs),
                 Variant::L4 | Variant::L4Plus => self.write_l4(&mut state, offset, value),
                 Variant::Wb => self.write_wb(&mut state, offset, value),
@@ -4642,7 +4661,7 @@ impl Shared {
                 )
             };
             let err = if self.variant == Variant::H5 {
-                h5::error_irq(&state)
+                h5::error_irq(&state, U5_NS)
             } else {
                 sr & errors != 0 && cr & CR_ERRIE != 0
             };
@@ -4651,8 +4670,12 @@ impl Shared {
             let secure = self.tzen && {
                 let sr = state.word(U5_SECSR);
                 let cr = state.word(U5_SECCR);
-                (sr & SR_EOP != 0 && cr & CR_EOPIE != 0)
-                    || (sr & U5_SEC_ERRORS != 0 && cr & CR_ERRIE != 0)
+                let errors = if self.variant == Variant::H5 {
+                    h5::error_irq(&state, U5_SEC)
+                } else {
+                    sr & U5_SEC_ERRORS != 0 && cr & CR_ERRIE != 0
+                };
+                (sr & SR_EOP != 0 && cr & CR_EOPIE != 0) || errors
             };
             (
                 Level::from_bool(eop || err || rderr),
@@ -5039,10 +5062,10 @@ impl Flash {
             )));
         }
         if variant == Variant::H5
-            && (size != 2 * BANK || optr.is_some() || pcrop.iter().any(Option::is_some) || tzen)
+            && (size != 2 * BANK || optr.is_some() || pcrop.iter().any(Option::is_some))
         {
             return Err(config(String::from(
-                "h5 models a 2 MiB STM32H573 with fixed non-secure user-flash options",
+                "h5 models a 2 MiB STM32H573 with fixed user-flash boot options",
             )));
         }
         if variant.is_u5() && (!size.is_multiple_of(2 * U5_PAGE) || size / 2 / U5_PAGE > 256) {
@@ -5185,9 +5208,9 @@ impl Flash {
                 word("sfr", sfr, default_sfr)? & (WB_SFR_DDS | WB_SFR_FSD | WB_SFR_SFSA);
             stored[slot(WB_SRRVR)] = word("srrvr", srrvr, default_srrvr)? & !(1 << 24);
         }
-        if tzen && !variant.is_u5() {
+        if tzen && !variant.uses_quad_words() {
             return Err(config(String::from(
-                "`tzen` is the STM32U5's TrustZone option bit; only `u5` has it",
+                "only the H573 and U5 variants support `tzen`",
             )));
         }
         if variant.is_u5() && stored[0] & U5_OPTR_TZEN != 0 && !tzen {
@@ -5196,7 +5219,9 @@ impl Flash {
                  Secure register set with it",
             )));
         }
-        if tzen {
+        if tzen && variant == Variant::H5 {
+            h5::secure_defaults(&mut stored);
+        } else if tzen {
             // RM0456 §7.4: with `TZEN` set the factory watermarks make every
             // page of both banks Secure, which is what a Secure boot image
             // at `SECBOOTADD0` (the flash's Secure alias) runs from.
@@ -5231,6 +5256,7 @@ impl Flash {
         // judge: see the module header, "What that costs, and when".
         let state = State::reset(variant, stored);
         let guard = read_guard
+            || (variant == Variant::H5 && tzen)
             || rdp_level_of(variant, stored[0]) >= 1
             || (variant.is_l4()
                 && [(L4_PCROP1SR, L4_PCROP1ER), (L4_PCROP2SR, L4_PCROP2ER)]
@@ -5932,6 +5958,7 @@ impl Device for Flash {
         }
         if variant == Variant::H5 {
             h5::load_legacy(&mut state);
+            h5::check_profile(&state, self.shared.tzen)?;
         }
         let has_latch = r.read_bool()?;
         let latch_offset = r.read_u64()?;
@@ -6071,7 +6098,7 @@ impl Device for Flash {
                     at: port.to_string(),
                     message: format!(
                         "a flash interface drives `{IRQ_PIN}` and `{RESET_PIN}` (and \
-                         `{IRQ_S_PIN}` on a U5 with `tzen = true`), not `{port}`"
+                         `{IRQ_S_PIN}` on an H573 or U5 with `tzen = true`), not `{port}`"
                     ),
                 });
             }
@@ -6205,9 +6232,8 @@ pub static CLASS: DeviceClass = DeviceClass {
             name: "tzen",
             kind: ValueKind::Bool,
             required: false,
-            summary: "U5: the TZEN option bit -- the Secure register set (SECKEYR, SECSR, \
-                      SECCR, FLASH_S's irq-s) and the SECWM watermarks, every page Secure \
-                      from the factory (default false)",
+            summary: "Enable the Secure register set, FLASH_S irq-s and SECWM watermarks. \
+                      H573 bank 1 or all U5 pages start Secure (default false)",
         },
         PropertySpec {
             name: "read-guard",

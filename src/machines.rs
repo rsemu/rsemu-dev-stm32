@@ -71,8 +71,6 @@ pub static STM32F469: CatalogEntry = CatalogEntry {
     source: include_str!("../machines/stm32f469.machine"),
 };
 
-/// An STM32U575ZIT6Q microcontroller, when this build has a Cortex-M33.
-///
 /// STM32H573 user-flash boot with TrustZone disabled. Supply a raw
 /// flash image through `firmware`. USART1 is the console.
 #[cfg(feature = "machine-stm32h573")]
@@ -84,6 +82,19 @@ pub static STM32H573: CatalogEntry = CatalogEntry {
     source: include_str!("../machines/stm32h573.machine"),
 };
 
+/// STM32H573 with a Secure first flash bank. The second bank starts at
+/// offset 1 MiB in the same raw image.
+#[cfg(feature = "machine-stm32h573")]
+#[cfg_attr(docsrs, doc(cfg(feature = "machine-stm32h573")))]
+pub static STM32H573_TZ: CatalogEntry = CatalogEntry {
+    name: "stm32h573-tz",
+    summary: "STM32H573 with TrustZone, Secure flash boot at 0x0c000000, GTZC and 640 KiB SRAM",
+    media: &["firmware"],
+    source: include_str!("../machines/stm32h573-tz.machine"),
+};
+
+/// An STM32U575ZIT6Q microcontroller, when this build has a Cortex-M33.
+///
 /// The NUCLEO-U575ZI-Q's part, with TrustZone off: a Cortex-M33 that boots
 /// through `VTOR` at 0x08000000 rather than a boot alias at zero, on a clock
 /// tree `st.rcc` drives live from MSIS at 4 MHz. The `firmware` slot takes the
@@ -369,6 +380,11 @@ pub(crate) fn register(c: &mut Catalog) -> rsemu_core::Result<()> {
         c.add_template(
             "stm32h573-chip",
             include_str!("../machines/stm32h573-chip.machine"),
+        )?;
+        c.add_machine(&STM32H573_TZ)?;
+        c.add_template(
+            "stm32h573-tz-chip",
+            include_str!("../machines/stm32h573-tz-chip.machine"),
         )?;
     }
     #[cfg(feature = "machine-stm32u575")]

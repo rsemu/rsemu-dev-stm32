@@ -4413,7 +4413,7 @@ fn h573_requires_the_supported_geometry_and_fixed_boot_configuration() {
     let props = Props::new()
         .with("variant", Value::from("h5"))
         .with("size", Value::Uint(U5_SIZE));
-    assert!(Flash::new(&props.clone().with("tzen", Value::Bool(true))).is_err());
+    assert!(Flash::new(&props.clone().with("tzen", Value::Bool(true))).is_ok());
     assert!(Flash::new(&props.with("optr", Value::Uint(1))).is_err());
     let small = Props::new()
         .with("variant", Value::from("h5"))
@@ -4537,4 +4537,84 @@ fn h573_loads_legacy_fixed_options_without_changing_the_snapshot_layout() {
     assert_eq!(flash.peek(0xec), u32::MAX);
     assert_eq!(flash.peek(0x1ec), u32::MAX);
     assert_eq!(legacy.len(), save(&flash).len());
+}
+
+fn h573_tz() -> Flash {
+    Flash::new(
+        &Props::new()
+            .with("variant", Value::from("h5"))
+            .with("size", Value::Uint(U5_SIZE))
+            .with("tzen", Value::Bool(true)),
+    )
+    .unwrap()
+}
+
+#[test]
+fn h573_secure_and_nonsecure_banks_use_their_own_controls_and_irqs() {
+    let flash = h573_tz();
+    let irq = probe(&flash, IRQ_PIN);
+    let irq_s = probe(&flash, IRQ_S_PIN);
+    assert_eq!(flash.peek(0x70) >> 24, 0xb4);
+    assert_eq!(flash.peek(0x88), 0x0c00_00c3);
+    assert_eq!(flash.peek(0xe0), 0x007f_0000);
+    assert_eq!(flash.peek(0x1e0), 0x7f);
+    assert_eq!(flash.shared.read_register(0x88, NS), 0);
+    assert_eq!(flash.shared.read_register(0x2c, NS), 0);
+    assert_eq!(flash.shared.read_register(0x2c, S), 1);
+    unlock_as(&flash, 0x08, S);
+    assert_eq!(flash.peek(0x28), 1);
+    assert_eq!(flash.peek(0x2c), 0);
+    flash.poke_as(0x2c, (1 << 16) | 2, S).unwrap();
+    quad_as(&flash, 0, [0x1234; 4], S);
+    assert_eq!(flash.peek(0x24), 1);
+    let saved = save(&flash);
+    Device::reset(&flash, ResetKind::Warm);
+    restore(&flash, &saved);
+    settle(&flash);
+    assert!(irq_s.is_high() && !irq.is_high());
+    assert_eq!(flash.peek(0x24), 1 << 16);
+    assert_eq!(flash.peek(0x20), 0);
+    flash.poke_as(0x34, 1 << 16, S).unwrap();
+    assert!(!irq_s.is_high());
+    unlock_as(&flash, 0x04, NS);
+    flash.poke_as(0x28, (1 << 16) | 2, NS).unwrap();
+    quad_as(&flash, BANK, [0x5678; 4], NS);
+    settle(&flash);
+    assert!(!irq_s.is_high() && irq.is_high());
+
+    for (at, owner, other, expected) in [(0, S, NS, 0x1234), (BANK, NS, S, 0x5678)] {
+        let mut dst = [0; 4];
+        flash.shared.read_array(at, &mut dst, owner).unwrap();
+        assert_eq!(u32::from_le_bytes(dst), expected);
+        flash.shared.read_array(at, &mut dst, other).unwrap();
+        assert_eq!(dst, [0; 4]);
+        let fetch = other.with_purpose(rsemu_core::space::AccessPurpose::FETCH);
+        assert_eq!(
+            flash.shared.read_array(at, &mut dst, fetch),
+            Err(BusError::Protected)
+        );
+    }
+
+    flash.poke_as(0x2c, 1 << 17 | 1 << 31 | 0x24, S).unwrap();
+    assert!(irq_s.is_high());
+    assert_eq!(flash.peek(0x24), 1 << 17);
+    flash.poke_as(0x34, 1 << 17, S).unwrap();
+    flash.poke_as(0x2c, 0x24, S).unwrap();
+    settle(&flash);
+    assert_eq!(word(&flash, 0), u32::MAX);
+    assert_eq!(word(&flash, BANK), 0x5678);
+}
+
+#[test]
+fn h573_restore_requires_the_same_boot_configuration() {
+    let plain = build(Variant::H5, U5_SIZE, None);
+    let secure = h573_tz();
+    for (src, dst) in [(&secure, &plain), (&plain, &secure)] {
+        let data = save(src);
+        let reader = StateReader::new(&data).unwrap();
+        let chunk = reader
+            .load("flash", CLASS_NAME, STATE_VERSION, &Migrations::new())
+            .unwrap();
+        assert!(Device::load(dst, &mut chunk.reader()).is_err());
+    }
 }

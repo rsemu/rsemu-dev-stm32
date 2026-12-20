@@ -1,4 +1,4 @@
-//! STM32H573 flash registers in non-secure user-flash boot mode.
+//! STM32H573 flash registers in the user-flash boot configurations.
 //!
 //! Sources: ST RM0481, FLASH interface, and ST CMSIS stm32h573xx.h
 //! (Apache-2.0, 884b8dc7), FLASH_TypeDef and FLASH_CR/SR/CCR bit positions.
@@ -8,9 +8,11 @@
 use super::*;
 
 const NSKEYR: u64 = 0x04;
+const SECKEYR: u64 = 0x08;
 const OPTKEYR: u64 = 0x0c;
 const OPTCR: u64 = 0x1c;
 const NSCCR: u64 = 0x30;
+const SECCCR: u64 = 0x34;
 const LOCK: u32 = 1;
 const PG: u32 = 1 << 1;
 const SER: u32 = 1 << 2;
@@ -30,7 +32,9 @@ const ERROR_MASK: u32 = 0x001e_0000 | OPTCHANGEERR;
 const OPTSR: usize = 1;
 const OPTSR2: usize = 2;
 const NSBOOTR: usize = 3;
+const SECWM1R: usize = 4;
 const WRP1R: usize = 6;
+const SECWM2R: usize = 8;
 const WRP2R: usize = 10;
 const USER: u32 = 0x0033_00df; // watchdogs, reset, HSLV, brownout
 const USER2: u32 = 0x17c; // SRAM reset, ECC and USBPD_DIS
@@ -60,6 +64,36 @@ pub(super) fn defaults(stored: &mut [u32; OPT_WORDS]) {
     stored[WRP2R] = u32::MAX;
 }
 
+/// The secure-reset board uses a fixed two-image partition. Bank 1 is
+/// Secure, bank 2 Non-secure, both through the normal SECWM encodings
+/// (RM0481 §7.6.1). The private engine bit selects its separate locks.
+pub(super) fn secure_defaults(stored: &mut [u32; OPT_WORDS]) {
+    stored[0] |= U5_OPTR_TZEN;
+    stored[OPTSR2] = (0xb4 << 24) | USER2;
+    stored[SECWM1R] = U5_SECWM_ALL_SECURE;
+    stored[SECWM2R] = 0x7f;
+}
+
+/// The two boot modes have distinct flash access rules. Reuse neither
+/// a snapshot from the other profile nor a conflicting watermark layout.
+pub(super) fn check_profile(state: &State, tzen: bool) -> Result<()> {
+    let mut expected = default_option_bytes(Variant::H5);
+    if tzen {
+        secure_defaults(&mut expected);
+    }
+    for slot in [0, SECWM1R, SECWM2R] {
+        if state.stored[slot] != expected[slot] || state.word(shadow(slot)) != expected[slot] {
+            return Err(Error::State(String::from(
+                "st.flash: different H573 flash partition",
+            )));
+        }
+    }
+    if state.stored[OPTSR2] & !USER2 != expected[OPTSR2] & !USER2 {
+        return Err(Error::State(String::from("st.flash: different H573 TZEN")));
+    }
+    Ok(())
+}
+
 pub(super) fn load_legacy(state: &mut State) {
     // Before option programming, the unused slots held the U5 boot
     // defaults. This value cannot be an H5 OPTSR (PRODUCT_STATE = 0).
@@ -80,9 +114,18 @@ pub(super) fn protected(state: &State, offset: u64, len: u64) -> bool {
     })
 }
 
-// All the H5-specific control bits fit in one otherwise unused word
-// (OPSR isn't exposed). The engine uses its own NSCR and NSSR encoding.
-const CONTROL: u64 = 0x18;
+// Two private words hold control bits in the H5 encoding. The engine
+// uses its own NSCR, SECCR and status encodings.
+fn control(set: U5Set) -> u64 {
+    if set.secure { 0x1c } else { 0x18 }
+}
+
+fn secure_register(offset: u64) -> bool {
+    matches!(
+        offset,
+        SECKEYR | U5_SECSR | U5_SECCR | SECCCR | 0x88 | 0x8c | 0xe4 | 0x1e4
+    )
+}
 
 // PGSERR includes invalid program sequences, STRBERR reports a write
 // with invalid strobes and INCERR a conflicting programmed quad-word.
@@ -95,8 +138,8 @@ const FLAGS: &[(u32, u32)] = &[
     (U5_SR_OPTWERR, OPTCHANGEERR),
 ];
 
-fn status(state: &State) -> u32 {
-    let sr = state.word(U5_NSSR);
+fn status(state: &State, set: U5Set) -> u32 {
+    let sr = state.word(set.sr) | (state.word(U5_NSSR) & (SR_BSY | U5_SR_WDW));
     let mut value = u32::from(sr & SR_BSY != 0) | (u32::from(sr & U5_SR_WDW != 0) << 1);
     for &(mask, flag) in FLAGS {
         if sr & mask != 0 {
@@ -106,15 +149,25 @@ fn status(state: &State) -> u32 {
     value
 }
 
-pub(super) fn error_irq(state: &State) -> bool {
-    state.word(CONTROL) & ERROR_MASK & status(state) != 0
+pub(super) fn error_irq(state: &State, set: U5Set) -> bool {
+    state.word(control(set)) & ERROR_MASK & status(state, set) != 0
 }
 
-pub(super) fn read(state: &State, offset: u64) -> u32 {
+pub(super) fn read(state: &State, offset: u64, secure: bool) -> u32 {
+    if secure_register(offset) && !secure {
+        return 0;
+    }
     match offset {
         ACR => state.word(ACR),
-        U5_NSSR => status(state),
-        U5_NSCR => state.word(CONTROL) | u32::from(state.word(U5_NSCR) & CR_LOCK != 0),
+        U5_NSSR => status(state, U5_NS),
+        U5_SECSR => status(state, U5_SEC),
+        U5_NSCR | U5_SECCR => {
+            let set = if offset == U5_NSCR { U5_NS } else { U5_SEC };
+            state.word(control(set)) | u32::from(state.word(set.cr) & CR_LOCK != 0)
+        }
+        0x88 | 0x8c => 0x0c00_00c3, // SECBOOTR_CUR/PRG
+        0xe0 | 0xe4 => state.stored[SECWM1R],
+        0x1e0 | 0x1e4 => state.stored[SECWM2R],
         OPTCR => {
             u32::from(state.word(U5_NSCR) & L4_CR_OPTLOCK != 0)
                 | (u32::from(state.pending == Pending::Option) << 1)
@@ -148,10 +201,36 @@ impl Shared {
         self.start_options(state);
     }
 
-    pub(super) fn write_h5(&self, state: &mut State, offset: u64, value: u32) -> MemResult<After> {
+    pub(super) fn write_h5(
+        &self,
+        state: &mut State,
+        offset: u64,
+        value: u32,
+        attrs: MemAttrs,
+    ) -> MemResult<After> {
+        let secure = self.tzen && attrs.secure;
+        if secure_register(offset) && !secure {
+            return Ok(After::default());
+        }
+        let set = if secure_register(offset) {
+            U5_SEC
+        } else {
+            U5_NS
+        };
         match offset {
             ACR => *state.word_mut(ACR) = value & 0x13f, // PRFTEN, WRHIGHFREQ, LATENCY
-            NSKEYR => self.write_key(state, value)?,
+            NSKEYR => {
+                self.write_key(state, value)?;
+                if state.key_error {
+                    return Err(BusError::BadAccess);
+                }
+            }
+            SECKEYR => {
+                self.write_seckey(state, value)?;
+                if state.seckey_error {
+                    return Err(BusError::BadAccess);
+                }
+            }
             OPTKEYR => {
                 // A wrong or repeated unlock requires a system reset
                 // (RM0481 §§7.9.13, 7.11.4 and 7.11.8).
@@ -171,16 +250,21 @@ impl Shared {
                     self.start_h5_options(state);
                 }
             }
-            NSCCR => {
+            NSCCR | SECCCR => {
                 for &(mask, flag) in FLAGS {
                     if value & flag != 0 {
-                        *state.word_mut(U5_NSSR) &= !mask;
+                        *state.word_mut(set.sr) &= !mask;
                     }
                 }
             }
-            U5_NSCR if state.word(U5_NSCR) & CR_LOCK == 0 => {
-                let active = value & (PG | SER | BER | MER | SNB | BKSEL | EOP | ERROR_MASK);
-                *state.word_mut(CONTROL) = active;
+            U5_NSCR | U5_SECCR if state.word(set.cr) & CR_LOCK == 0 => {
+                let errors = if set.secure {
+                    ERROR_MASK & !OPTCHANGEERR
+                } else {
+                    ERROR_MASK
+                };
+                let active = value & (PG | SER | BER | MER | SNB | BKSEL | EOP | errors);
+                *state.word_mut(control(set)) = active;
                 let mut cr = (active & (PG | SER)) >> 1 | (active & SNB) >> 3;
                 if active & BKSEL != 0 {
                     cr |= L4_CR_BKER;
@@ -200,9 +284,15 @@ impl Shared {
                 if value & LOCK != 0 {
                     cr |= CR_LOCK;
                 }
-                *state.word_mut(U5_NSCR) = cr | (state.word(U5_NSCR) & L4_CR_OPTLOCK);
+                *state.word_mut(set.cr) = cr | (state.word(set.cr) & L4_CR_OPTLOCK);
                 if value & START != 0 {
-                    self.erase_u5(state, cr, U5_NS);
+                    // RM0481 §7.9.4: only a Non-secure transaction may
+                    // start a Non-secure erase. Exactly one mode is legal.
+                    if secure != set.secure || (active & (SER | BER | MER)).count_ones() != 1 {
+                        self.fail_set(state, set, SR_PGSERR);
+                    } else {
+                        self.erase_u5(state, cr, set);
+                    }
                 }
             }
             _ if offset & 4 != 0
