@@ -305,6 +305,28 @@ fn the_pull_up_puts_the_device_on_the_bus_and_dropping_it_takes_it_off() {
 }
 
 #[test]
+fn the_clock_gate_and_reset_update_the_connection_and_pending_irq() {
+    let f = fixture();
+    let id = WireId::new(1);
+    let enable = Device::sink(&f.dev, gate::ENABLE_PIN, &[id]).unwrap();
+    let reset = Device::sink(&f.dev, gate::RESET_PIN, &[id]).unwrap();
+    enable.sink.set_level(id, 0, Level::High);
+    f.enumerate_ready();
+    assert!(f.bus.connected(0));
+    enable.sink.set_level(id, 0, Level::Low);
+    assert!(!f.bus.connected(0));
+    enable.sink.set_level(id, 0, Level::High);
+    assert!(f.bus.connected(0));
+    f.bus.reset_port(0);
+    assert_eq!(f.core().irq_level(), Level::High);
+    reset.sink.set_level(id, 0, Level::High);
+    assert!(!f.bus.connected(0));
+    assert_eq!(f.core().irq_level(), Level::Low);
+    reset.sink.set_level(id, 0, Level::Low);
+    assert!(!f.bus.connected(0), "reset clears DPPU");
+}
+
+#[test]
 fn a_setup_lands_in_the_rx_buffer_and_raises_the_interrupt() {
     let f = fixture();
     f.enumerate_ready();
@@ -1096,6 +1118,7 @@ fn h573_restores_a_pending_endpoint_in_the_upper_half_of_packet_memory() {
     );
     let restored = h5_fixture();
     Device::load(&restored.dev, &mut chunk.reader()).unwrap();
+    assert!(restored.bus.connected(0));
     assert_eq!(restored.core().irq_level(), Level::High);
     assert_eq!(restored.pma_read(60, 4), 0x8007_07e0u32.to_le_bytes());
     assert_eq!(restored.pma_read(0x7e0, payload.len()), payload);
@@ -1145,6 +1168,7 @@ fn a_snapshot_round_trips() {
         .unwrap();
     Device::load(&restored.dev, &mut chunk.reader()).unwrap();
 
+    assert!(restored.bus.connected(0));
     for off in [
         0x00u64, OFF_CNTR, OFF_ISTR, OFF_FNR, OFF_DADDR, OFF_BTABLE, OFF_LPMCSR, OFF_BCDR,
     ] {

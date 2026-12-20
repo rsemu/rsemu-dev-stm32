@@ -1280,6 +1280,17 @@ impl Usbfs {
             self.publish(&state);
             want
         };
+        self.set_attached(want);
+    }
+
+    /// The cable connection is external to the snapshot. Reconcile it
+    /// without changing the saved line state or the frame timer's phase.
+    fn refresh_attachment(&self) {
+        let want = Self::connected(&self.state.lock(), &self.gate);
+        self.set_attached(want);
+    }
+
+    fn set_attached(&self, want: bool) {
         if want {
             if self
                 .attached
@@ -1836,8 +1847,18 @@ impl Gated for Usbfs {
         self.sync();
     }
 
+    fn gate_enable(&self, high: bool) {
+        let changed = self.gate.clocked() != high;
+        self.gate.set_enable(high);
+        if changed {
+            self.refresh_attachment();
+        }
+    }
+
     fn gate_reset(&self) {
         self.do_reset();
+        self.refresh_attachment();
+        self.refresh_irq();
     }
 }
 
@@ -2386,6 +2407,7 @@ impl Device for UsbfsPeripheral {
             )));
         }
         self.core.set_state(state);
+        self.core.refresh_attachment();
         self.core.refresh_irq();
         Ok(())
     }
