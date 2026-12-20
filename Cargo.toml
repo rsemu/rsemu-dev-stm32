@@ -1162,6 +1162,9 @@ machine-stm32l476 = ["rsemu-cpu-arm", "rsemu-cpu-arm/cpu-arm-v7m", "rsemu-cpu-ar
 # the firewall. The base L476 keeps its direct memory path.
 machine-stm32l476-firewall = ["machine-stm32l476", "dev-stm32-firewall"]
 
+# The STM32L475RG shares the L476RG map except for its reserved LCD block.
+machine-stm32l475 = ["machine-stm32l476-firewall"]
+
 # The STM32L496 board (machines/stm32l496.machine, generated with the L476 by
 # scripts/gen-stm32l4-machines.py): an STM32L496RG -- the L49x/L4Ax half of
 # RM0351, as in the Coldcard Mk3 -- with 1 MiB of flash, 256 KiB of SRAM1 and

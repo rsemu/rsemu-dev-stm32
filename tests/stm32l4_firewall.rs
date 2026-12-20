@@ -160,9 +160,8 @@ fn the_board_realizes_with_the_firewall_in_front_of_the_core() {
 }
 
 #[cfg(feature = "machine-stm32l476-firewall")]
-#[test]
-fn the_catalog_l476_has_an_optional_firewall_on_all_three_bus_masters() {
-    let entry = catalog::machine("stm32l476-firewall").unwrap();
+fn catalog_l47x(name: &str) -> Machine {
+    let entry = catalog::machine(name).unwrap();
     let mut options = catalog::build_options().unwrap();
     let mut image = vec![0; 0x2400];
     image[..4].copy_from_slice(&0x2001_8000u32.to_le_bytes());
@@ -171,7 +170,33 @@ fn the_catalog_l476_has_an_optional_firewall_on_all_three_bus_masters() {
     image[0x2000..0x2004].copy_from_slice(&0x1234_abcdu32.to_le_bytes());
     options.realize.media.insert("firmware", image);
     let registry = catalog::registry().unwrap();
-    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options).unwrap();
+    rsemu_core::machine::build(entry.name, entry.source, &registry, &options).unwrap()
+}
+
+#[cfg(feature = "machine-stm32l476-firewall")]
+#[test]
+fn the_catalog_l476_has_an_optional_firewall_on_all_three_bus_masters() {
+    check_l47x_firewall(catalog_l47x("stm32l476-firewall"));
+}
+
+#[cfg(feature = "machine-stm32l475")]
+#[test]
+fn the_l475rg_has_the_l47x_firewall_and_no_lcd() {
+    let m = catalog_l47x("stm32l475");
+    assert_eq!(m.name(), "stm32l475");
+    assert_eq!(load(&m, 0xe004_2000).unwrap() & 0xfff, 0x415);
+    assert_eq!(load(&m, 0x1fff_7500).unwrap() & 0x1f, 0, "LQFP64");
+    // DS10969 Rev 5 §3.5, 1 MiB flash, 96 KiB SRAM1 and 32 KiB SRAM2.
+    for end in [0x0810_0000, 0x2001_8000, 0x1000_8000] {
+        assert!(load(&m, end - 4).is_ok());
+        assert_eq!(load(&m, end), Err(BusError::Unassigned));
+    }
+    assert_eq!(load(&m, 0x4000_2400), Err(BusError::Unassigned), "LCD");
+    check_l47x_firewall(m);
+}
+
+#[cfg(feature = "machine-stm32l476-firewall")]
+fn check_l47x_firewall(m: Machine) {
     for (master, bus) in [("cpu", "cpubus"), ("dma1", "dmabus"), ("dma2", "dmabus")] {
         let index = m.device(master).unwrap().space_index().unwrap();
         assert_eq!(m.spaces()[index].name(), bus, "{master}");
