@@ -18,7 +18,7 @@ HEADER = """# STM32H573 in its non-secure user-flash boot configuration.
 """
 
 PARAMS = dict(firmware='"firmware"', console='"console"', seed=1, sensor='"dvp0"')
-PARAMS.update({"hse-hz": 25000000, "system-reset": "true"})
+PARAMS.update({"hse-hz": 25000000, "system-reset": "true", "usb-bus": '"usb"'})
 for bus, count in (("spi", 6), ("i2c", 4)):
     for n in range(1, count + 1):
         PARAMS[f"{bus}{n}-bus"] = f'"{bus}{n}"'
@@ -172,6 +172,9 @@ def body():
     wires.append("wwdg.ewi -> cpu.irq0")
     device("crc", "st.crc", 'variant = "u5"', "ahb1", 0x3000, 0x18, 12)
     device("crs", "st.crs", 'variant = "u5"', "apb1", 0x6000, 0x10, 24, 75)
+    device("usb", "st.usbfs", 'clock = hse * 48000000 / hse-hz, variant = "h5", bus = usb-bus',
+           "apb2", 0x6000, 0x60, 24, 74)
+    maps.append((0x40016400, "2K", "usb.pma"))
     device("rng", "st.rng", 'clock = hse * 48000000 / hse-hz, variant = "u5", seed = seed',
            "ahb2", 0xA0800, 0x14, 18, 114)
     device("dcmi", "st.dcmi", 'clock = hse * 12000000 / hse-hz, variant = "h7", sensor = sensor',

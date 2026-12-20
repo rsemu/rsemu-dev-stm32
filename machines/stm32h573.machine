@@ -14,6 +14,7 @@ machine "stm32h573" {
   param sensor = "dvp0"
   param hse-hz = 25000000
   param system-reset = true
+  param usb-bus = "usb"
   param spi1-bus = "spi1"
   param spi2-bus = "spi2"
   param spi3-bus = "spi3"
@@ -117,6 +118,7 @@ machine "stm32h573" {
   object wwdg "st.wwdg" { clock = pclk1, wdgtb-shift = 11, wdgtb-width = 3 }
   object crc "st.crc" { variant = "u5" }
   object crs "st.crs" { variant = "u5" }
+  object usb "st.usbfs" { clock = hse * 48000000 / hse-hz, variant = "h5", bus = usb-bus }
   object rng "st.rng" { clock = hse * 48000000 / hse-hz, variant = "u5", seed = seed }
   object dcmi "st.dcmi" { clock = hse * 12000000 / hse-hz, variant = "h7", sensor = sensor }
   object gpdma1 "st.gpdma" { clock = hclk, space = mem, variant = "h5" }
@@ -157,6 +159,8 @@ machine "stm32h573" {
   map mem 0x40013800 size  0x34 = usart1
   map mem 0x40014c00 size  0x50 = spi4
   map mem 0x40015000 size  0x50 = spi6
+  map mem 0x40016000 size  0x60 = usb
+  map mem 0x40016400 size    2K = usb.pma
   map mem 0x40020000 size 0x1000 = gpdma1
   map mem 0x40021000 size 0x1000 = gpdma2
   map mem 0x40022000 size 0x200 = eflash
@@ -234,6 +238,7 @@ machine "stm32h573" {
   wire iwdg.irq -> cpu.irq35
   wire wwdg.ewi -> cpu.irq0
   wire crs.irq -> cpu.irq75
+  wire usb.irq -> cpu.irq74
   wire rng.irq -> cpu.irq114
   wire dcmi.irq -> cpu.irq108
   wire gpdma1.irq0 -> cpu.irq27
@@ -351,6 +356,8 @@ machine "stm32h573" {
   wire rcc.ahb1rst12 -> crc.reset
   wire rcc.apb1en24 -> crs.enable
   wire rcc.apb1rst24 -> crs.reset
+  wire rcc.apb2en24 -> usb.enable
+  wire rcc.apb2rst24 -> usb.reset
   wire rcc.ahb2en18 -> rng.enable
   wire rcc.ahb2rst18 -> rng.reset
   wire rcc.ahb2en12 -> dcmi.enable

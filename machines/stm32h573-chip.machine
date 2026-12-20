@@ -7,7 +7,7 @@
 # The variant names below select compatible register layouts. There is no
 # built-in board wiring to a particular panel, camera sensor or card.
 
-template stm32h573(firmware = "firmware", console = "console", seed = 1, sensor = "dvp0", hse-hz = 25000000, system-reset = true, spi1-bus = "spi1", spi2-bus = "spi2", spi3-bus = "spi3", spi4-bus = "spi4", spi5-bus = "spi5", spi6-bus = "spi6", i2c1-bus = "i2c1", i2c2-bus = "i2c2", i2c3-bus = "i2c3", i2c4-bus = "i2c4", usart2-port = "usart2", usart3-port = "usart3", uart4-port = "uart4", uart5-port = "uart5", usart6-port = "usart6", uart7-port = "uart7", uart8-port = "uart8", uart9-port = "uart9", usart10-port = "usart10", usart11-port = "usart11", uart12-port = "uart12", lpuart1-port = "lpuart1") {
+template stm32h573(firmware = "firmware", console = "console", seed = 1, sensor = "dvp0", hse-hz = 25000000, system-reset = true, usb-bus = "usb", spi1-bus = "spi1", spi2-bus = "spi2", spi3-bus = "spi3", spi4-bus = "spi4", spi5-bus = "spi5", spi6-bus = "spi6", i2c1-bus = "i2c1", i2c2-bus = "i2c2", i2c3-bus = "i2c3", i2c4-bus = "i2c4", usart2-port = "usart2", usart3-port = "usart3", uart4-port = "uart4", uart5-port = "uart5", usart6-port = "usart6", uart7-port = "uart7", uart8-port = "uart8", uart9-port = "uart9", usart10-port = "usart10", usart11-port = "usart11", uart12-port = "uart12", lpuart1-port = "lpuart1") {
 
   osc hse = hse-hz Hz
   osc lsi = 32000 Hz
@@ -89,6 +89,7 @@ template stm32h573(firmware = "firmware", console = "console", seed = 1, sensor 
   object wwdg "st.wwdg" { clock = pclk1, wdgtb-shift = 11, wdgtb-width = 3 }
   object crc "st.crc" { variant = "u5" }
   object crs "st.crs" { variant = "u5" }
+  object usb "st.usbfs" { clock = hse * 48000000 / hse-hz, variant = "h5", bus = usb-bus }
   object rng "st.rng" { clock = hse * 48000000 / hse-hz, variant = "u5", seed = seed }
   object dcmi "st.dcmi" { clock = hse * 12000000 / hse-hz, variant = "h7", sensor = sensor }
   object gpdma1 "st.gpdma" { clock = hclk, space = mem, variant = "h5" }
@@ -129,6 +130,8 @@ template stm32h573(firmware = "firmware", console = "console", seed = 1, sensor 
   map mem 0x40013800 size  0x34 = usart1
   map mem 0x40014c00 size  0x50 = spi4
   map mem 0x40015000 size  0x50 = spi6
+  map mem 0x40016000 size  0x60 = usb
+  map mem 0x40016400 size    2K = usb.pma
   map mem 0x40020000 size 0x1000 = gpdma1
   map mem 0x40021000 size 0x1000 = gpdma2
   map mem 0x40022000 size 0x200 = eflash
@@ -206,6 +209,7 @@ template stm32h573(firmware = "firmware", console = "console", seed = 1, sensor 
   wire iwdg.irq -> cpu.irq35
   wire wwdg.ewi -> cpu.irq0
   wire crs.irq -> cpu.irq75
+  wire usb.irq -> cpu.irq74
   wire rng.irq -> cpu.irq114
   wire dcmi.irq -> cpu.irq108
   wire gpdma1.irq0 -> cpu.irq27
@@ -323,6 +327,8 @@ template stm32h573(firmware = "firmware", console = "console", seed = 1, sensor 
   wire rcc.ahb1rst12 -> crc.reset
   wire rcc.apb1en24 -> crs.enable
   wire rcc.apb1rst24 -> crs.reset
+  wire rcc.apb2en24 -> usb.enable
+  wire rcc.apb2rst24 -> usb.reset
   wire rcc.ahb2en18 -> rng.enable
   wire rcc.ahb2rst18 -> rng.reset
   wire rcc.ahb2en12 -> dcmi.enable

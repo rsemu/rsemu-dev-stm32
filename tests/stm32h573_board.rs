@@ -54,11 +54,16 @@ const PROGRAM: [u8; 0x38] = [
 const CLOCK_ENABLE: usize = 0x06;
 
 /// The flash image: a two-word vector table and the program.
-fn image(enable_clock: bool) -> Vec<u8> {
-    let mut image = vec![0u8; ENTRY + PROGRAM.len()];
+fn firmware(code: &[u8]) -> Vec<u8> {
+    let mut image = vec![0u8; ENTRY + code.len()];
     image[0..4].copy_from_slice(&STACK.to_le_bytes());
     image[4..8].copy_from_slice(&((FLASH + ENTRY) as u32 | 1).to_le_bytes());
-    image[ENTRY..].copy_from_slice(&PROGRAM);
+    image[ENTRY..].copy_from_slice(code);
+    image
+}
+
+fn image(enable_clock: bool) -> Vec<u8> {
+    let mut image = firmware(&PROGRAM);
     if !enable_clock {
         // Two NOPs where the RCC write was.
         image[ENTRY + CLOCK_ENABLE..ENTRY + CLOCK_ENABLE + 4]
@@ -255,4 +260,177 @@ fn startup_can_select_flash_latency_and_enable_rng() {
     assert_ne!(rd(&m, RNG + 4) & 1, 0, "DRDY");
     let _ = rd(&m, RNG + 8);
     assert_eq!(rd(&m, RNG + 4) & 1, 0, "reading DR consumes one word");
+}
+
+/// A synthetic Thumb program for this host sequence. It polls USB flags,
+/// takes the address and length from RXBD's buffer and arms the two INs.
+/// Assemble with `arm-none-eabi-as -mthumb` and extract the binary with
+/// `arm-none-eabi-objcopy -O binary`.
+///
+/// ```text
+/// .syntax unified
+/// .thumb
+/// .cpu cortex-m33
+///     ldr r4, =0x44020ca4     @ RCC.APB2ENR
+///     movs r0, #1
+///     lsls r0, r0, #24        @ USBEN
+///     str r0, [r4]
+///     ldr r4, =0x40016000     @ USB DRD FS
+///     ldr r5, =0x40016400     @ PMA
+///     ldr r6, =0x40016bc0     @ RX buffer at +0x7c0
+///     ldr r0, =0x8400         @ CTRM, RESETM
+///     str r0, [r4, #0x40]
+///     movs r0, #1
+///     lsls r0, r0, #15
+///     str r0, [r4, #0x58]     @ DPPU
+/// reset:
+///     ldr r0, [r4, #0x44]
+///     lsls r0, r0, #21        @ ISTR.RESET
+///     bpl reset
+///     ldr r1, =0xe000e208     @ NVIC.ISPR2
+///     ldr r0, [r1]
+///     lsls r0, r0, #21        @ IRQ74 pending
+///     bpl reset
+///     movs r0, #0
+///     str r0, [r4, #0x44]
+///     ldr r0, =0x840007c0     @ RXBD, 64 bytes
+///     str r0, [r5, #4]
+///     ldr r0, =0x3220         @ control, RX VALID, TX NAK
+///     str r0, [r4]
+///     movs r0, #128
+///     str r0, [r4, #0x4c]     @ DADDR.EF
+/// address:
+///     ldr r0, [r4]
+///     lsls r0, r0, #16        @ CHEP0R.VTRX
+///     bpl address
+///     ldr r7, [r6]
+///     lsrs r7, r7, #16        @ SET_ADDRESS wValue
+///     ldr r0, =0x780          @ TXBD, status IN
+///     str r0, [r5]
+///     ldr r1, =0x210          @ clear VTRX, TX NAK -> VALID
+///     str r1, [r4]
+/// status_in:
+///     ldr r0, [r4]
+///     lsls r0, r0, #24        @ CHEP0R.VTTX
+///     bpl status_in
+///     adds r7, #128
+///     str r7, [r4, #0x4c]     @ now apply the address
+///     ldr r2, =0x1200         @ clear VTTX, RX NAK -> VALID
+///     str r2, [r4]
+/// descriptor:
+///     ldr r0, [r4]
+///     lsls r0, r0, #16
+///     bpl descriptor
+///     ldr r0, [r6, #4]        @ GET_DESCRIPTOR wLength
+///     lsrs r0, r0, #16
+///     cmp r0, #18
+///     bhi done
+///     lsls r0, r0, #16
+///     ldr r3, =0x780
+///     adds r0, r0, r3
+///     str r0, [r5]            @ TXBD
+///     ldr r7, =0x40016b80
+///     adr r3, device
+///     movs r6, #5
+/// copy:
+///     ldmia r3!, {r0}
+///     stmia r7!, {r0}
+///     subs r6, #1
+///     bne copy
+///     str r1, [r4]            @ TX VALID
+/// data_in:
+///     ldr r0, [r4]
+///     lsls r0, r0, #24
+///     bpl data_in
+///     str r2, [r4]            @ RX VALID for status OUT
+/// done:
+///     b done
+/// .align 2
+/// device:
+///     .byte 18,1,0,2,0,0,0,64,0x34,0x12,0x78,0x56,0,1,0,0,0,1,0,0
+/// ```
+const USB_PROGRAM: &[u8] = &[
+    0x29, 0x4c, 0x01, 0x20, 0x00, 0x06, 0x20, 0x60, 0x28, 0x4c, 0x29, 0x4d, 0x29, 0x4e, 0x4f, 0xf4,
+    0x04, 0x40, 0x20, 0x64, 0x01, 0x20, 0xc0, 0x03, 0xa0, 0x65, 0x60, 0x6c, 0x40, 0x05, 0xfc, 0xd5,
+    0x25, 0x49, 0x08, 0x68, 0x40, 0x05, 0xf8, 0xd5, 0x00, 0x20, 0x60, 0x64, 0x23, 0x48, 0x68, 0x60,
+    0x43, 0xf2, 0x20, 0x20, 0x20, 0x60, 0x80, 0x20, 0xe0, 0x64, 0x20, 0x68, 0x00, 0x04, 0xfc, 0xd5,
+    0x37, 0x68, 0x3f, 0x0c, 0x4f, 0xf4, 0xf0, 0x60, 0x28, 0x60, 0x4f, 0xf4, 0x04, 0x71, 0x21, 0x60,
+    0x20, 0x68, 0x00, 0x06, 0xfc, 0xd5, 0x80, 0x37, 0xe7, 0x64, 0x4f, 0xf4, 0x90, 0x52, 0x22, 0x60,
+    0x20, 0x68, 0x00, 0x04, 0xfc, 0xd5, 0x70, 0x68, 0x00, 0x0c, 0x12, 0x28, 0x10, 0xd8, 0x00, 0x04,
+    0x4f, 0xf4, 0xf0, 0x63, 0xc0, 0x18, 0x28, 0x60, 0x11, 0x4f, 0x06, 0xa3, 0x05, 0x26, 0x01, 0xcb,
+    0x01, 0xc7, 0x01, 0x3e, 0xfb, 0xd1, 0x21, 0x60, 0x20, 0x68, 0x00, 0x06, 0xfc, 0xd5, 0x22, 0x60,
+    0xfe, 0xe7, 0x00, 0xbf, 0x12, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x40, 0x34, 0x12, 0x78, 0x56,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0xa4, 0x0c, 0x02, 0x44, 0x00, 0x60, 0x01, 0x40,
+    0x00, 0x64, 0x01, 0x40, 0xc0, 0x6b, 0x01, 0x40, 0x08, 0xe2, 0x00, 0xe0, 0xc0, 0x07, 0x00, 0x84,
+    0x80, 0x6b, 0x01, 0x40,
+];
+
+#[test]
+fn h573_firmware_answers_set_address_and_get_descriptor_in_the_upper_pma() {
+    use rsemu_bus::usb::{ControlTransfer, DeviceAddress, buses, host};
+
+    const USB: u64 = 0x4001_6000;
+    const PMA: u64 = 0x4001_6400;
+    let entry = catalog::machine("stm32h573").unwrap();
+    let mut options = catalog::build_options().unwrap();
+    options
+        .realize
+        .media
+        .insert("firmware", firmware(USB_PROGRAM));
+    let bus = buses::open(&options.realize.hosts, "usb", 1).unwrap();
+    let mut m = rsemu_core::machine::build(
+        entry.name,
+        entry.source,
+        &catalog::registry().unwrap(),
+        &options,
+    )
+    .unwrap();
+    let poll = |m: &mut Machine| m.run_for(GlobalTime::from_nanos(2_000_000)).unwrap();
+    assert!(!bus.connected(0));
+    poll(&mut m);
+    assert!(bus.connected(0));
+    assert_eq!(peek(&m, PMA, Width::U16), None);
+    assert_eq!(peek(&m, PMA + 0x7fc, Width::U32), Some(0));
+    assert_eq!(peek(&m, PMA + 0x800, Width::U32), None);
+    bus.reset_port(0);
+    bus.set_enabled(0, true);
+    assert_ne!(rd(&m, USB + 0x44) & (1 << 10), 0, "RESET pending");
+    poll(&mut m);
+    assert_eq!(rd(&m, USB + 0x4c), 0x80);
+    assert_eq!(rd(&m, PMA + 4), 0x8400_07c0);
+
+    let addr = DeviceAddress(5);
+    let mut set = ControlTransfer::host_to_device(host::set_address(addr), &[]);
+    assert!(!set.step(&bus, DeviceAddress::DEFAULT, 64).is_finished());
+    assert_eq!(rd(&m, PMA + 4), 0x8408_07c0, "SETUP count");
+    assert_eq!(rd(&m, PMA + 0x7c0), 0x0005_0500);
+    poll(&mut m);
+    assert!(bus.find(DeviceAddress::DEFAULT).is_some());
+    assert!(set.step(&bus, DeviceAddress::DEFAULT, 64).is_finished());
+    assert_eq!(set.failure(), None);
+    poll(&mut m);
+    assert!(bus.find(DeviceAddress::DEFAULT).is_none());
+    assert!(bus.find(addr).is_some());
+
+    let mut get = ControlTransfer::device_to_host(host::get_descriptor(1, 0, 18));
+    assert!(!get.step(&bus, addr, 64).is_finished());
+    poll(&mut m);
+    assert_eq!(rd(&m, PMA), 0x0012_0780);
+    assert!(!get.step(&bus, addr, 64).is_finished());
+    poll(&mut m);
+    assert!(get.step(&bus, addr, 64).is_finished());
+    assert_eq!(get.failure(), None);
+    assert_eq!(
+        get.data(),
+        &[
+            18, 1, 0, 2, 0, 0, 0, 64, 0x34, 0x12, 0x78, 0x56, 0, 1, 0, 0, 0, 1
+        ]
+    );
+    assert_eq!(rd(&m, PMA + 4), 0x8400_07c0, "status OUT count");
+    assert_eq!(rd(&m, USB + 0x44) & 0x801f, 0x8010, "VTRX pending for EP0");
+
+    wr(&m, RCC + 0x7c, 1 << 24);
+    wr(&m, RCC + 0x7c, 0);
+    assert!(!bus.connected(0), "APB2 reset removes the pull-up");
+    assert_eq!(rd(&m, USB + 0x40), 3);
 }
