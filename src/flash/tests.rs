@@ -4420,3 +4420,121 @@ fn h573_requires_the_supported_geometry_and_fixed_boot_configuration() {
         .with("size", Value::Uint(BANK));
     assert!(Flash::new(&small).is_err());
 }
+
+#[test]
+fn h573_options_commit_at_completion_and_reload_on_reset() {
+    let flash = build(Variant::H5, U5_SIZE, None);
+    let user = flash.peek(0x50);
+    let opts2 = flash.peek(0x70);
+    assert_eq!(user, 0x2d30_eddf);
+    assert_eq!(opts2, 0xc300_017c);
+    flash.poke(0x54, user ^ 1).unwrap();
+    assert_eq!(flash.peek(0x54), user);
+    opt_unlock(&flash);
+    assert_eq!(flash.peek(0x1c), 0);
+    assert_eq!(flash.peek(0x28), 1, "NSCR lock is independent");
+    flash.poke(0x54, user ^ 1).unwrap();
+    flash.poke(0x74, opts2 ^ (1 << 8)).unwrap();
+    flash.poke(0x50, 0).unwrap();
+    unlock(&flash);
+    flash.poke(0x28, 1 << 16).unwrap();
+    assert_eq!(flash.peek(0x1c), 0);
+    flash.poke(0x1c, 2).unwrap();
+    assert_eq!(flash.peek(0x20), 1);
+    assert_eq!(flash.peek(0x1c), 2);
+    flash.poke(0x54, user).unwrap();
+    assert_eq!(flash.peek(0x54), user ^ 1);
+    assert_eq!(flash.peek(0x50), user);
+    let copy = save(&flash);
+    Device::reset(&flash, ResetKind::Cold);
+    assert_eq!(flash.peek(0x54), user, "interrupted change discarded");
+    assert_eq!(flash.peek(0x1c), 1);
+    restore(&flash, &copy);
+    settle(&flash);
+    assert_eq!(flash.peek(0x1c), 0);
+    assert_eq!(flash.peek(0x50), user ^ 1);
+    assert_eq!(flash.peek(0x70), opts2 ^ (1 << 8));
+    flash.poke(0x1c, 1).unwrap();
+    flash.poke(0x54, user).unwrap();
+    assert_eq!(flash.peek(0x54), user ^ 1);
+    Device::reset(&flash, ResetKind::Warm);
+    assert_eq!(flash.peek(0x50), user ^ 1);
+    assert_eq!(flash.peek(0x74), opts2 ^ (1 << 8));
+    assert_eq!(flash.peek(0x1c), 1);
+}
+
+#[test]
+fn h573_invalid_options_abort_atomically_and_require_error_clear() {
+    let flash = build(Variant::H5, U5_SIZE, None);
+    assert_eq!(flash.poke(0x0c, 0), Err(BusError::BadAccess));
+    assert_eq!(flash.poke(0x0c, OPTKEY1), Err(BusError::BadAccess));
+    Device::reset(&flash, ResetKind::Warm);
+    opt_unlock(&flash);
+    let irq = probe(&flash, IRQ_PIN);
+    unlock(&flash);
+    flash.poke(0x28, 1 << 23).unwrap();
+    let opts2 = flash.peek(0x70);
+    flash.poke(0x74, 0).unwrap(); // invalid TZEN encoding
+    flash.poke(0xec, 0).unwrap();
+    flash.poke(0x1c, 2).unwrap();
+    assert_eq!(flash.peek(0x20), 1 << 23);
+    assert!(irq.is_high());
+    assert_eq!(flash.peek(0x70), opts2);
+    assert_eq!(flash.peek(0x74), 0);
+    assert_eq!(flash.peek(0xe8), u32::MAX);
+    flash.poke(0x74, opts2).unwrap();
+    flash.poke(0x1c, 2).unwrap();
+    assert_eq!(flash.peek(0x20) & 1, 0);
+    flash.poke(0x30, (1 << 23) | (1 << 18)).unwrap();
+    assert!(!irq.is_high());
+    flash.poke(0x1c, 2).unwrap();
+    settle(&flash);
+    assert_eq!(flash.peek(0xe8), 0);
+}
+
+#[test]
+fn h573_write_sector_groups_apply_to_program_and_erase_only_after_commit() {
+    let flash = build(Variant::H5, U5_SIZE, None);
+    opt_unlock(&flash);
+    flash.poke(0x1ec, !(1 << 1)).unwrap(); // bank 2, sectors 4..=7
+    unlock(&flash);
+    flash.poke(0x28, 2).unwrap();
+    let at = BANK + 4 * U5_PAGE;
+    u5_quad(&flash, at, [0; 4]);
+    settle(&flash);
+    assert_eq!(word(&flash, at), 0, "pending protection is inactive");
+    flash.poke(0x30, 1 << 16).unwrap();
+    flash.poke(0x28, 0).unwrap();
+    flash.poke(0x1c, 2).unwrap();
+    settle(&flash);
+    Device::reset(&flash, ResetKind::Warm);
+    assert_eq!(flash.peek(0x1e8), !(1 << 1));
+    unlock(&flash);
+    flash.poke(0x28, (1 << 31) | (1 << 5) | (1 << 3)).unwrap();
+    assert_eq!(flash.peek(0x20), 1 << 17);
+    assert_eq!(word(&flash, at), 0);
+    flash.poke(0x30, 1 << 17).unwrap();
+    flash.poke(0x28, 2).unwrap();
+    flash.store(at + 3 * U5_PAGE, &[0; 4]).unwrap();
+    assert_eq!(flash.peek(0x20), 1 << 17);
+    flash.poke(0x30, 1 << 17).unwrap();
+    for adjacent in [at - BANK, at - U5_PAGE, at + 4 * U5_PAGE] {
+        u5_quad(&flash, adjacent, [0; 4]);
+        settle(&flash);
+        assert_eq!(word(&flash, adjacent), 0);
+    }
+}
+
+#[test]
+fn h573_loads_legacy_fixed_options_without_changing_the_snapshot_layout() {
+    let flash = build(Variant::H5, U5_SIZE, None);
+    // The original H5 stored the unused options of the shared U5 engine.
+    *flash.shared.state.lock() = State::reset(Variant::H5, default_option_bytes(Variant::U5));
+    let legacy = save(&flash);
+    restore(&flash, &legacy);
+    assert_eq!(flash.peek(0x50), 0x2d30_eddf);
+    assert_eq!(flash.peek(0x54), flash.peek(0x50));
+    assert_eq!(flash.peek(0xec), u32::MAX);
+    assert_eq!(flash.peek(0x1ec), u32::MAX);
+    assert_eq!(legacy.len(), save(&flash).len());
+}

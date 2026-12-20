@@ -1750,7 +1750,7 @@ fn default_option_bytes(variant: Variant) -> [u32; OPT_WORDS] {
         }
         Variant::H5 | Variant::U5 => {
             // The H5 uses this internally for the same two-bank geometry.
-            // Only the H5-specific fixed option words are visible there.
+            // Its bus-visible option registers are mapped by h5::slot.
             // `OPTR` for a dual-bank `TZEN = 0` part at `RDP` level 0:
             // `RDP` = 0xAA, `BOR_LEV` = 0, the three `nRST_*` and both
             // `SRAMx_RST`, both watchdogs in software mode and running in
@@ -1777,6 +1777,9 @@ fn default_option_bytes(variant: Variant) -> [u32; OPT_WORDS] {
             out[9] = 0x0000_0000;
             out[10] = 0x8000_007f;
             out[11] = 0x8000_007f;
+            if variant == Variant::H5 {
+                h5::defaults(&mut out);
+            }
         }
         Variant::Wb => {
             // `OPTR` as ST ships it, "0b001x 1101 1xxx 1111 x111 0001 1010
@@ -2719,7 +2722,8 @@ impl Shared {
         }
         match self.variant {
             Variant::F4 => self.f4_protected(state, offset, len),
-            Variant::H5 | Variant::U5 => self.u5_protected(state, offset, len),
+            Variant::H5 => h5::protected(state, offset, len),
+            Variant::U5 => self.u5_protected(state, offset, len),
             // The WB's `WRP1AR`/`WRP1BR` are the L4's bank-1 pair, 4 KiB pages
             // and eight-bit fields, in a part with one bank.
             // A C0's are the same pair with seven-bit fields and 2 KiB pages,
@@ -3381,6 +3385,14 @@ impl Shared {
         }
     }
 
+    fn programming_errors(&self) -> u32 {
+        if self.variant == Variant::H5 {
+            U5_ERRORS // Includes OPTCHANGEERR (RM0481 §7.9.4).
+        } else {
+            U5_PROGRAM_ERRORS
+        }
+    }
+
     /// One word into the U5 write buffer. `false` if it raised an error.
     fn program_word_u5(&self, state: &mut State, offset: u64, value: [u8; 4], set: U5Set) -> bool {
         let burst = state.word(set.cr) & U5_CR_BWR != 0;
@@ -3396,7 +3408,7 @@ impl Shared {
             // where the conditions on starting one are checked: nothing
             // running, no earlier program error left uncleared.
             let sr = state.word(set.sr);
-            if self.busy(state) || sr & U5_PROGRAM_ERRORS != 0 {
+            if self.busy(state) || sr & self.programming_errors() != 0 {
                 self.fail_set(state, set, SR_PGSERR);
                 return false;
             }
@@ -4193,7 +4205,9 @@ impl Shared {
             self.fail_set(state, set, SR_PGSERR);
             return;
         }
-        if state.word(set.sr) & U5_PROGRAM_ERRORS != 0 || value & CR_PG != 0 || state.wbuf_mask != 0
+        if state.word(set.sr) & self.programming_errors() != 0
+            || value & CR_PG != 0
+            || state.wbuf_mask != 0
         {
             // An erase may not start over an uncleared program error, beside
             // `PG`, or with a quad-word half-written.
@@ -5915,6 +5929,9 @@ impl Device for Flash {
         }
         for word in &mut state.stored[..variant.saved_option_words()] {
             *word = r.read_u32()?;
+        }
+        if variant == Variant::H5 {
+            h5::load_legacy(&mut state);
         }
         let has_latch = r.read_bool()?;
         let latch_offset = r.read_u64()?;
