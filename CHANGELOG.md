@@ -10,6 +10,18 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.4](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.3...v0.3.4) - 2026-12-20
+
+### Added
+
+- *(dev-stm32)* add the STM32L475RG machine
+- *(dev-stm32)* offer an STM32L476 board with the firewall
+
+### Fixed
+
+- *(dev-stm32)* pack and unpack DMA stream items in FIFO mode
+- *(dev-stm32)* finish an armed DCMI snapshot on software stop
+- *(spi-h7)* recognize an initially low slave select
 ## [0.3.3](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.2...v0.3.3) - 2026-12-14
 
 ### Fixed
