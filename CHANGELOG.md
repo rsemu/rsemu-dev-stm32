@@ -10,6 +10,14 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.6](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.5...v0.3.6) - 2026-12-20
+
+### Other
+
+- require the SC031GS camera release for the H573 fixture
+- *(stm32h573)* exercise Keycard Shell buses and all twelve keypad contacts
+- *(stm32h573)* configure SC031GS over I2C and capture mono frames with GPDMA
+- *(stm32h573)* exercise panel, camera DMA and timed USART from Thumb
 ## [0.3.5](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.4...v0.3.5) - 2026-12-20
 
 ### Added
