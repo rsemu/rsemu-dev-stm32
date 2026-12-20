@@ -10,6 +10,27 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.5](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.4...v0.3.5) - 2026-12-20
+
+### Added
+
+- *(machine)* wire STM32H573 USB FS and exercise EP0 from Thumb firmware
+- *(dev-usbfs)* model the STM32H573 USB DRD FS device registers and PMA
+- *(dev-flash)* model STM32H573 non-secure flash programming and erase
+- *(machine)* add the STM32H573 user-flash boot board and chip template
+- *(dev-gpdma)* support the eight-channel STM32H573 controllers
+- *(dev-pwr)* model STM32H573 voltage scaling and backup domain access
+- *(dev-rcc)* add the STM32H573 clock tree and reset banks
+
+### Fixed
+
+- *(dev-usbfs)* reconcile bus attachment on RCC reset and snapshot load
+- *(dev-dcmi)* capture JPEG packets across short VSYNC pulses
+
+### Other
+
+- *(stm32)* avoid temporary H7 SPI pin and DMA allocations
+- *(stm32)* mirror the Cortex-M SEVONPEND workload
 ## [0.3.4](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.3...v0.3.4) - 2026-12-20
 
 ### Added
