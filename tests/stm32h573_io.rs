@@ -13,6 +13,8 @@ use rsemu_core::value::Width;
 use rsemu_dev_display::lcd::panel_display::capture;
 use rsemu_dev_periph::camera::{Image, scene};
 
+const SHELL: &str = include_str!("../machines/tests/stm32h573-shell-io.machine");
+
 const BOARD: &str = r#"
     include "stm32h573.machine"
     machine "io" extends "stm32h573" {
@@ -85,15 +87,19 @@ fn read(m: &Machine, addr: u32) -> u32 {
 }
 
 #[test]
-fn spi1_drives_the_panel_with_data_command_on_gpioa() {
-    const SPI: u32 = 0x4001_3000;
+fn spi1_and_spi6_drive_the_panel_with_data_command_on_gpioa() {
+    draw_pixel(BOARD, 0x4001_3000, 12);
+    draw_pixel(SHELL, 0x4001_5000, 20);
+}
+
+fn draw_pixel(board: &str, spi: u32, enable: u32) {
     const GPIO: u32 = 0x4202_0000;
     let mut script = vec![
         [WRITE, RCC + 0x8c, 1],                                 // GPIOA
-        [WRITE, RCC + 0xa4, 1 << 12],                           // SPI1
+        [WRITE, RCC + 0xa4, 1 << enable],                       // SPI1 or SPI6
         [WRITE, GPIO, 0xabff_fffd],                             // PA0 output
-        [WRITE, SPI + 0x0c, (1 << 29) | (1 << 22) | (1 << 17)], // SSOE, MASTER, transmit only
-        [WRITE, SPI + 4, 1],                                    // TSIZE=1
+        [WRITE, spi + 0x0c, (1 << 29) | (1 << 22) | (1 << 17)], // SSOE, MASTER, transmit only
+        [WRITE, spi + 4, 1],                                    // TSIZE=1
     ];
     // ST7789VW §9. Set one pixel at x=10, y=20 to RGB565 red.
     for (cmd, params) in [
@@ -111,17 +117,17 @@ fn spi1_drives_the_panel_with_data_command_on_gpioa() {
         {
             script.extend([
                 [WRITE, GPIO + 0x18, if i == 0 { 1 << 16 } else { 1 }], // BSRR
-                [WRITE, SPI, 1],                                        // SPE
-                [BYTE, SPI + 0x20, byte],
-                [WRITE, SPI, 0x201],       // CSTART
-                [POLL, SPI + 0x14, 8],     // EOT
-                [WRITE, SPI + 0x18, 0x18], // EOTC, TXTFC
-                [WRITE, SPI, 0],
+                [WRITE, spi, 1],                                        // SPE
+                [BYTE, spi + 0x20, byte],
+                [WRITE, spi, 0x201],       // CSTART
+                [POLL, spi + 0x14, 8],     // EOT
+                [WRITE, spi + 0x18, 0x18], // EOTC, TXTFC
+                [WRITE, spi, 0],
             ]);
         }
     }
     script.push([WRITE, RAM, 1]);
-    let (mut m, options) = boot(&script);
+    let (mut m, options) = boot_on(board, &script);
     let screen = capture::take(&options.realize.hosts).unwrap();
     run(&mut m, 1000);
     assert_eq!(read(&m, RAM), 1);
@@ -176,21 +182,28 @@ fn dcmi_snapshot_drains_more_than_a_fifo_via_gpdma1_request_108() {
 }
 
 #[test]
-fn usart3_smartcard_guard_time_and_byte_exchange_on_a_uart_link() {
-    const USART: u32 = 0x4000_4800;
-    let (mut m, options) = boot(&[
-        [WRITE, RCC + 0x9c, 1 << 18],  // USART3
-        [WRITE, USART + 0x0c, 6400],   // 64 MHz / 6400 = 10 kbaud
-        [WRITE, USART + 0x10, 0x0408], // 4 guard bits
-        [WRITE, USART + 4, 0x3800],    // 1.5 stop bits, CLKEN
-        [WRITE, USART + 8, 1 << 5],    // SCEN
-        [WRITE, USART, 0x140d],        // M0, PCE, TE, RE, UE
-        [WRITE, USART + 0x28, 0xa6],
-        [POLL, USART + 0x1c, 1 << 6], // TC
-        [WRITE, RAM, 1],
-        [POLL, USART + 0x1c, 1 << 5], // RXNE
-        [COPY, USART + 0x24, RAM + 4],
-    ]);
+fn usart3_and_usart6_smartcard_guard_time_and_byte_exchange_on_a_uart_link() {
+    card_exchange(BOARD, 0x4000_4800, 18);
+    card_exchange(SHELL, 0x4000_6400, 25);
+}
+
+fn card_exchange(board: &str, usart: u32, enable: u32) {
+    let (mut m, options) = boot_on(
+        board,
+        &[
+            [WRITE, RCC + 0x9c, 1 << enable], // USART3 or USART6
+            [WRITE, usart + 0x0c, 6400],      // 64 MHz / 6400 = 10 kbaud
+            [WRITE, usart + 0x10, 0x0408],    // 4 guard bits
+            [WRITE, usart + 4, 0x3800],       // 1.5 stop bits, CLKEN
+            [WRITE, usart + 8, 1 << 5],       // SCEN
+            [WRITE, usart, 0x140d],           // M0, PCE, TE, RE, UE
+            [WRITE, usart + 0x28, 0xa6],
+            [POLL, usart + 0x1c, 1 << 6], // TC
+            [WRITE, RAM, 1],
+            [POLL, usart + 0x1c, 1 << 5], // RXNE
+            [COPY, usart + 0x24, RAM + 4],
+        ],
+    );
     let peer = links::open(&options.realize.hosts, "slot")
         .unwrap()
         .end(Side::B);
@@ -205,16 +218,15 @@ fn usart3_smartcard_guard_time_and_byte_exchange_on_a_uart_link() {
 }
 
 #[test]
-fn i2c1_identifies_and_starts_the_sc031gs_before_monochrome_dma() {
-    const BUS: u32 = 0x4000_5400;
+fn i2c2_identifies_and_starts_the_sc031gs_before_monochrome_dma() {
+    const BUS: u32 = 0x4000_5800;
     const DMA: u32 = 0x4002_0000;
     const DCMI: u32 = 0x4202_c000;
     const ISR: u32 = BUS + 0x18;
     const START: u32 = (1 << 13) | (0x30 << 1);
     const END: u32 = 1 << 25;
-    let board = BOARD.replace(r#"model = "ovm7690""#, r#"model = "sc031gs", bus = "i2c1""#);
     let mut script = vec![
-        [WRITE, RCC + 0x9c, 1 << 21],
+        [WRITE, RCC + 0x9c, 1 << 22],
         [WRITE, BUS, 1],
         // Set the 16-bit register pointer and switch to read with a repeated START.
         [WRITE, BUS + 4, START | (2 << 16)],
@@ -254,7 +266,7 @@ fn i2c1_identifies_and_starts_the_sc031gs_before_monochrome_dma() {
         [POLL, DMA + 0x60, 1 << 8],
         [COPY, DCMI + 8, RAM + 0x100],
     ]);
-    let (mut m, options) = boot_on(&board, &script);
+    let (mut m, options) = boot_on(SHELL, &script);
     let scene = scene::open(&options.realize.hosts, "pattern").unwrap();
     let mut stripes = vec![0; 40 * 3];
     stripes[0..3].fill(255);
@@ -286,5 +298,51 @@ fn i2c1_identifies_and_starts_the_sc031gs_before_monochrome_dma() {
     for i in 0..32 {
         let expected = [u32::MAX, 0, 0x8080_8080, 0][(i / 4 % 4) as usize];
         assert_eq!(read(&m, RAM + i * 4), expected, "word {i}");
+    }
+}
+
+#[test]
+fn open_drain_rows_select_only_the_pressed_column() {
+    use rsemu_dev_periph::keypad::{DEFAULT_KEYPAD_PORT, keys};
+    const B: u32 = 0x4202_0400;
+    const C: u32 = 0x4202_0800;
+    let mut script = vec![
+        [WRITE, RCC + 0x8c, 6],
+        [WRITE, B + 0x18, 7],
+        [WRITE, C + 0x18, 1 << 5],
+        [WRITE, B + 4, 7],
+        [WRITE, C + 4, 1 << 5],
+        [WRITE, C + 0x0c, 0x15],
+        [WRITE, B, 0xffff_fe95],
+        [WRITE, C, 0xffff_f7c0],
+    ];
+    for (row, (port, bit)) in [(C, 5), (B, 0), (B, 1), (B, 2)].into_iter().enumerate() {
+        script.extend([
+            [WRITE, port + 0x18, 1 << (16 + bit)],
+            [COPY, C + 0x10, RAM + 4 * row as u32],
+            [WRITE, port + 0x18, 1 << bit],
+        ]);
+    }
+    let (mut m, options) = boot_on(SHELL, &script);
+    let pad = keys::open(&options.realize.hosts, DEFAULT_KEYPAD_PORT).unwrap();
+    let start = m.save().unwrap();
+    for key in 0..=12 {
+        m.load(&start).unwrap();
+        if key < 12 {
+            pad.set(key, true);
+        }
+        run(&mut m, 100);
+        for row in 0..4 {
+            let expected = if key / 3 == row {
+                7 ^ (4 >> (key % 3))
+            } else {
+                7
+            };
+            assert_eq!(
+                read(&m, RAM + 4 * row as u32) & 7,
+                expected,
+                "key {key} row {row}"
+            );
+        }
     }
 }

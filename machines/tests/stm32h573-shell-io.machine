@@ -1,0 +1,36 @@
+# Keycard Shell controller and pin assignments from the MIT board configuration
+# https://github.com/keycard-tech/keycard-shell/blob/5190082e6799e023c824e7e305357199eeabfd7b/stm32/stm32.ioc
+# This fixture exercises the data paths on the non-secure H573. It assumes
+# peripheral power, SPI hardware CS0, no keypad diodes and a byte-level peer.
+include "stm32h573.machine"
+machine "shell-io" extends "stm32h573" {
+  replace object usart6 "st.usart" {
+    clock = pclk1, variant = "u5", timing = "brr", link = "slot"
+  }
+  object lcd "sitronix.st77xx" {
+    variant = "st7789", interface = "spi4", glass = "normally-black"
+    width = 240, height = 240, bus = "spi6", cs = 0
+  }
+  wire gpioa.p0 -> lcd.dc
+  object cam "camera.sensor" { model = "sc031gs", bus = "i2c2", port = "dvp0", scene = "pattern" }
+
+  # Row and column indices follow the schematic labels. The guest enables
+  # the pull-ups on PC2, PC1, PC0 and strobes each open-drain row low.
+  # Idle rows need a weak high on the simulated net. This represents
+  # the bias from a connected column when a key closes.
+  object keypad "keypad.matrix" { rows = 4, cols = 3, diodes = false }
+  wire gpioc.p5 -> keypad.row0 { pull = "up" }
+  wire keypad.row0 -> gpioc.in5
+  wire gpiob.p0 -> keypad.row1 { pull = "up" }
+  wire keypad.row1 -> gpiob.in0
+  wire gpiob.p1 -> keypad.row2 { pull = "up" }
+  wire keypad.row2 -> gpiob.in1
+  wire gpiob.p2 -> keypad.row3 { pull = "up" }
+  wire keypad.row3 -> gpiob.in2
+  wire gpioc.p2 -> keypad.col0 { pull = "none" }
+  wire keypad.col0 -> gpioc.in2
+  wire gpioc.p1 -> keypad.col1 { pull = "none" }
+  wire keypad.col1 -> gpioc.in1
+  wire gpioc.p0 -> keypad.col2 { pull = "none" }
+  wire keypad.col2 -> gpioc.in0
+}
