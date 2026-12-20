@@ -910,7 +910,7 @@ fn a_property_this_class_does_not_know_is_a_typo() {
     let props = Props::new().with("variant", Value::from("l4"));
     assert_eq!(Rcc::new(&props).unwrap().variant(), Variant::L4);
     assert_eq!(Rcc::new(&Props::new()).unwrap().variant(), Variant::F4);
-    assert!(Rcc::new(&Props::new().with("variant", Value::from("h5"))).is_err());
+    assert!(Rcc::new(&Props::new().with("variant", Value::from("unknown"))).is_err());
     assert!(Rcc::new(&Props::new().with("readydelay", Value::from(4u64))).is_err());
 
     // A board with a 25 MHz can gets 25 MHz arithmetic.
@@ -3334,5 +3334,52 @@ fn a_v3_snapshot_of_a_single_core_board_loads() {
         let held = *saved.regs.state.lock();
         assert_eq!(held, *restored.regs.state.lock());
         assert_eq!(mig_body(&restored), v4, "and it saves as v4");
+    }
+}
+
+#[test]
+fn h573_switches_from_hsi64_to_pll1p_and_divides_all_three_apbs() {
+    let props = Props::new()
+        .with("variant", Value::from("h5"))
+        .with("ready-delay", Value::from(DELAY));
+    let rcc = Rcc::new(&props).unwrap();
+    assert_eq!(rcc.variant(), Variant::H5);
+    assert_eq!(peek(&rcc, CR) & 0x23, 0x23);
+    assert_eq!(
+        rcc.clocks().rate(ClockOutput::SYSCLK),
+        Rational::integer(64_000_000)
+    );
+
+    // HSIDIV /2. On the H5 the ready bit is CR[1] and the applied
+    // divider flag is CR[5].
+    poke(&rcc, CR, 1 | (1 << 3));
+    assert_eq!(peek(&rcc, CR) & (1 << 5), 0);
+    tick(&rcc, 1);
+    assert_ne!(peek(&rcc, CR) & (1 << 5), 0);
+    assert_eq!(
+        rcc.clocks().rate(ClockOutput::SYSCLK),
+        Rational::integer(32_000_000)
+    );
+
+    // 32 MHz / 8 * 125 / 2 = 250 MHz. Program a distinct R divider
+    // to distinguish PLL1P from the U5's PLL1R system clock.
+    poke(&rcc, 0x28, 1 | (8 << 8) | (1 << 16));
+    poke(&rcc, 0x34, 124 | (1 << 9) | (7 << 24));
+    poke(&rcc, CR, 1 | (1 << 3) | (1 << 24));
+    assert_eq!(peek(&rcc, CR) & (1 << 25), 0);
+    tick(&rcc, DELAY);
+    assert_ne!(peek(&rcc, CR) & (1 << 25), 0);
+    poke(&rcc, 0x20, (4 << 4) | (5 << 8) | (6 << 12));
+    poke(&rcc, 0x1c, 3);
+    tick(&rcc, 1);
+    assert_eq!(peek(&rcc, 0x1c) & 0x18, 0x18);
+    let clocks = rcc.clocks();
+    for (out, rate) in [
+        (ClockOutput::SYSCLK, 250_000_000),
+        (ClockOutput::PCLK1, 125_000_000),
+        (ClockOutput::PCLK2, 62_500_000),
+        (ClockOutput::PCLK3, 31_250_000),
+    ] {
+        assert_eq!(clocks.rate(out), Rational::integer(rate), "{out}");
     }
 }

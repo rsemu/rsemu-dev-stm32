@@ -175,6 +175,11 @@
 //! * *STM32L4x5 and STM32L4x6 advanced Arm-based 32-bit MCUs*, ST **RM0351**
 //!   rev 9, §6 "Reset and clock control (RCC)" — §6.2 for the tree, §6.4 for
 //!   the register map.
+//! * ST **RM0481** §11 and the Apache-2.0 STM32H5 CMSIS device package
+//!   (884b8dc7), `stm32h573xx.h` for the H5 offsets, gate banks and
+//!   ready bits, `system_stm32h5xx.c` for the HSI64 startup and PLL1P
+//!   formula. Only PLL1 feeds the clock tree. PLL2/3 have ready flags,
+//!   and peripheral kernel-clock selection and TIMPRE are storage.
 //! * *STM32U5 series Arm-based 32-bit MCUs*, ST **RM0456**, §11 "Reset and
 //!   clock control (RCC)" — §11.4 for the tree and the MSI ranges, §11.8 for
 //!   the register map — with the offsets and bit positions taken from ST's
@@ -956,6 +961,9 @@ pub enum Variant {
     /// RM0432's STM32L4+ map: the `L49`'s, with a four-bit `PLLM`, the L4+
     /// reset values, and `DLYCFGR` at `+0xa4`.
     L4Plus,
+    /// RM0481's STM32H573: HSI64, CSI, HSE and PLL1P, with three APB
+    /// prescalers in CFGR2 and AHB4 in place of AHB3.
+    H5,
 }
 
 impl Variant {
@@ -972,15 +980,17 @@ impl Variant {
             Variant::WB => "wb",
             Variant::C0 => "c0",
             Variant::H7 => "h7",
+            Variant::H5 => "h5",
         }
     }
 
     /// `CFGR.SW`'s mask and where `SWS` starts: two bits and bit 2 on every
-    /// family but the C0 and the H7, whose `SW[2:0]` and `SWS[5:3]` are three
+    /// family but the H5 (SWS at 3), the C0 and the H7, whose `SW[2:0]` and `SWS[5:3]` are three
     /// (`RCC_CFGR_SW_Pos`, `RCC_CFGR_SWS_Pos` in `stm32c011xx.h` and
     /// `stm32h743xx.h`).
     fn sw(self) -> (u32, u32) {
         match self {
+            Variant::H5 => (0b11, 3),
             Variant::H7 | Variant::C0 => (0b111, 3),
             _ => (0b11, 2),
         }
@@ -994,6 +1004,7 @@ impl Variant {
             // the flags share), `D1RSTF` 19, `D2RSTF` 20, `BORRSTF` … `SFTRSTF`
             // 21–24, `IWDG1RSTF` 26, `WWDG1RSTF` 28, `LPWRRSTF` 30
             // (`RCC_RSR_*_Pos`).
+            Variant::H5 => 0xfc00_0000,
             Variant::H7 => 0x55fe_0000,
             _ => 0xff00_0000 & !(1 << self.layout().rmvf),
         }
@@ -1013,7 +1024,7 @@ impl Variant {
             Variant::L4Plus => 0xa8,
             // Through `PRIVCFGR` at `+0x114` (RM0456 §11.8; ST CMSIS
             // `stm32u585xx.h`, `RCC_TypeDef`).
-            Variant::U5 => 0x118,
+            Variant::U5 | Variant::H5 => 0x118,
             // Through `C2APB3SMENR` at `+0x184` (ST CMSIS `stm32wb55xx.h`,
             // `RCC_TypeDef`).
             Variant::WB => 0x188,
@@ -1035,6 +1046,7 @@ impl Variant {
             Variant::U5 => &U5,
             Variant::WB => &WB,
             Variant::C0 => &C0,
+            Variant::H5 => &H5,
             Variant::H7 => &H7,
         }
     }
@@ -1049,6 +1061,8 @@ impl Variant {
             // (`RCC_CSR_OBLRSTF_Pos` … `RCC_CSR_LPWRRSTF_Pos`).
             Variant::U5 | Variant::WB => U5_CAUSES,
             Variant::C0 => C0_CAUSES,
+            // RSR has the same flags from PINRSTF up, without OBLRSTF.
+            Variant::H5 => &U5_CAUSES[1..],
             Variant::H7 => H7_CAUSES,
         }
     }
@@ -1996,6 +2010,63 @@ static U5: Layout = Layout {
     reset_values: U5_RESET_VALUES,
 };
 
+// -- STM32H573, RM0481 §11.8, RCC_TypeDef in stm32h573xx.h ----------------
+
+// CFGR1, CFGR2, PLL1CFGR/DIVR/FRACR and BDCR are at the U5 offsets.
+// The H5 splits APB1 into low and high and leaves AHB2 in one word.
+static H5: Layout = Layout {
+    cr: 0,
+    cfgr: U5_CFGR1,
+    pllcfgr: U5_PLL1CFGR,
+    bdcr: U5_BDCR,
+    csr: 0xf4, // RSR
+    rmvf: 23,
+    enable: &[
+        bank("ahb1en", 0x88),
+        bank("ahb2en", 0x8c),
+        bank("ahb4en", 0x94),
+        bank("apb1en", 0x9c),
+        bank("apb1enb", 0xa0),
+        bank("apb2en", 0xa4),
+        bank("apb3en", 0xa8),
+    ],
+    reset: &[
+        bank("ahb1rst", 0x60),
+        bank("ahb2rst", 0x64),
+        bank("ahb4rst", 0x6c),
+        bank("apb1rst", 0x74),
+        bank("apb1rstb", 0x78),
+        bank("apb2rst", 0x7c),
+        bank("apb3rst", 0x80),
+    ],
+    ready: &[
+        ready(0, 0, 1, 3, Osc::Hsi),
+        ready(0, 8, 9, 2, Osc::Csi),
+        ready(0, 12, 13, 5, Osc::Aux),
+        ready(0, 16, 17, 4, Osc::Hse),
+        ready(0, 24, 25, 6, Osc::Pll),
+        ready(0, 26, 27, 7, Osc::Aux),
+        ready(0, 28, 29, 8, Osc::Aux),
+        ready(U5_BDCR, 0, 1, 1, Osc::Lse),
+        ready(U5_BDCR, 26, 27, 0, Osc::Lsi),
+    ],
+    interrupts: Interrupts::Three {
+        cier: 0x50,
+        cifr: 0x54,
+        cicr: 0x58,
+        flags: 0x5ff,
+    },
+    reset_values: &[
+        (0x00, 0x23), // HSION, HSIRDY, HSIDIVF
+        (0x34, 0x0101_0280),
+        (0x3c, 0x0101_0280),
+        (0x44, 0x0101_0280),
+        (0x88, 0x8000_0100), // SRAM1, flash interface
+        (0x8c, 0xc000_0000), // SRAM2/3
+        (0xf4, 0x0c00_0000), // BORRSTF, PINRSTF
+    ],
+};
+
 // -- the WB map (RM0434; ST CMSIS `stm32wb55xx.h`, `RCC_TypeDef`) ------------
 
 /// `RCC_CR` on a WB: the L4's bits, plus `HSIKERDY` at 12 and `HSEPRE` at 20.
@@ -2770,7 +2841,7 @@ impl Registers {
                 // that was never cleared changes nothing.
                 fired = true;
                 state.presc_at = NO_DEADLINE;
-                if self.variant == Variant::H7 {
+                if matches!(self.variant, Variant::H5 | Variant::H7) {
                     // The HSI divider has the new ratio.
                     *state.word_mut(H7_CR) |= H7_CR_HSIDIVF;
                 } else {
@@ -2879,8 +2950,8 @@ impl Registers {
             return Rational::integer(0);
         }
         Rational::integer(match osc {
-            // An H7's HSI goes through `HSIDIV` before anything sees it.
-            Osc::Hsi if self.variant == Variant::H7 => {
+            // The H5 and H7 HSI goes through `HSIDIV` before anything sees it.
+            Osc::Hsi if matches!(self.variant, Variant::H5 | Variant::H7) => {
                 self.freq.hsi >> ((state.word(H7_CR) & H7_CR_HSIDIV) >> 3)
             }
             Osc::Hsi => self.freq.hsi,
@@ -2981,7 +3052,7 @@ impl Registers {
                 };
                 (sys, out48)
             }
-            Variant::U5 => {
+            Variant::H5 | Variant::U5 => {
                 // RM0456 §11.8 (`RCC_PLL1CFGR`, `RCC_PLL1DIVR`,
                 // `RCC_PLL1FRACR`): SRC[1:0] 01 MSIS, 10 HSI16, 11 HSE;
                 // M[11:8] (÷ M+1); N[8:0] (× N+1) plus FRACN[15:3] / 2^13
@@ -2991,17 +3062,30 @@ impl Registers {
                 // `PLL1MBOOST[15:12]` is deliberately absent: it divides the
                 // clock the EPOD *booster* runs on, not the VCO's input, and
                 // so changes no frequency a guest can measure.
+                // H5 (RM0481 §11.8) shares N/Q/FRACN, uses HSI/CSI
+                // for sources 1/2, divides by M directly and takes P.
+                let h5 = self.variant == Variant::H5;
                 let src = match cfg & 0x3 {
+                    1 if h5 => Osc::Hsi,
+                    2 if h5 => Osc::Csi,
                     1 => Osc::Msi,
                     2 => Osc::Hsi,
                     3 => Osc::Hse,
                     _ => return (zero, zero),
                 };
                 let divr = state.word(U5_PLL1DIVR);
-                let m = u64::from((cfg >> 8) & 0xf) + 1;
+                let m = if h5 {
+                    u64::from((cfg >> 8) & 0x3f)
+                } else {
+                    u64::from((cfg >> 8) & 0xf) + 1
+                };
+                if m == 0 {
+                    return (zero, zero);
+                }
                 let n = u64::from(divr & 0x1ff) + 1;
                 let q = u64::from((divr >> 16) & 0x7f) + 1;
-                let r = u64::from((divr >> 24) & 0x7f) + 1;
+                let (shift, enable) = if h5 { (9, 16) } else { (24, 18) };
+                let sys_div = u64::from((divr >> shift) & 0x7f) + 1;
                 let frac = if cfg & (1 << 4) != 0 {
                     u64::from((state.word(U5_PLL1FRACR) >> 3) & 0x1fff)
                 } else {
@@ -3014,8 +3098,8 @@ impl Registers {
                 else {
                     return (zero, zero);
                 };
-                let sys = if cfg & (1 << 18) != 0 {
-                    vco.checked_scale(1, r).unwrap_or(zero)
+                let sys = if cfg & (1 << enable) != 0 {
+                    vco.checked_scale(1, sys_div).unwrap_or(zero)
                 } else {
                     zero
                 };
@@ -3177,8 +3261,8 @@ impl Registers {
             }
             // An H7 divides it by `CFGR.RTCPRE[13:8]`, and "0 or 1: no
             // clock" (RM0433 §8.7.7) as on an F4.
-            (3, Variant::H7) => {
-                let pre = u64::from((state.word(H7_CFGR) >> 8) & 0x3f);
+            (3, Variant::H5 | Variant::H7) => {
+                let pre = u64::from((state.word(self.layout.cfgr) >> 8) & 0x3f);
                 if pre < 2 {
                     zero
                 } else {
@@ -3228,10 +3312,10 @@ impl Registers {
             (Variant::C0, 3) => self.source_hz(state, Osc::Lsi),
             (Variant::C0, 4) => self.source_hz(state, Osc::Lse),
             // RM0433 §8.7.7: 000 HSI, 001 CSI, 010 HSE, 011 PLL1.
-            (Variant::H7, 0) => self.source_hz(state, Osc::Hsi),
-            (Variant::H7, 1) => self.source_hz(state, Osc::Csi),
-            (Variant::H7, 2) => self.source_hz(state, Osc::Hse),
-            (Variant::H7, 3) => pll_sys,
+            (Variant::H5 | Variant::H7, 0) => self.source_hz(state, Osc::Hsi),
+            (Variant::H5 | Variant::H7, 1) => self.source_hz(state, Osc::Csi),
+            (Variant::H5 | Variant::H7, 2) => self.source_hz(state, Osc::Hse),
+            (Variant::H5 | Variant::H7, 3) => pll_sys,
             // RM0090 §7.3.3: 00 HSI, 01 HSE, 10 PLL.
             (Variant::F4 | Variant::F2, 0) => self.source_hz(state, Osc::Hsi),
             (Variant::F4 | Variant::F2, 1) => self.source_hz(state, Osc::Hse),
@@ -3267,6 +3351,15 @@ impl Registers {
             // WB's `CFGR` has them at the same bits.
             Variant::L4 | Variant::L49 | Variant::L4Plus | Variant::WB => {
                 ((cfgr >> 4) & 0xf, (cfgr >> 8) & 0x7, (cfgr >> 11) & 0x7, 0)
+            }
+            Variant::H5 => {
+                let cfgr2 = state.word(U5_CFGR2);
+                (
+                    cfgr2 & 0xf,
+                    (cfgr2 >> 4) & 7,
+                    (cfgr2 >> 8) & 7,
+                    (cfgr2 >> 12) & 7,
+                )
             }
             // RM0456 §11.8: the prescalers left `CFGR1` for `CFGR2` —
             // HPRE[3:0], PPRE1[6:4], PPRE2[10:8] — and `CFGR3.PPRE3[6:4]`.
@@ -3311,7 +3404,7 @@ impl Registers {
         };
         let pclk1 = hclk.checked_scale(1, ppre_div(ppre1)).unwrap_or(zero);
         let pclk2 = hclk.checked_scale(1, ppre_div(ppre2)).unwrap_or(zero);
-        let pclk3 = if self.variant == Variant::U5 {
+        let pclk3 = if matches!(self.variant, Variant::H5 | Variant::U5) {
             hclk.checked_scale(1, ppre_div(ppre3)).unwrap_or(zero)
         } else {
             zero
@@ -3771,6 +3864,9 @@ impl Registers {
             // The reset flags, which only `RMVF` clears.
             mask |= self.reset_flags();
         }
+        if self.variant == Variant::H5 && offset == H7_CR {
+            mask |= H7_CR_HSIDIVF;
+        }
         if self.variant == Variant::H7 && offset == H7_CR {
             mask |= H7_CR_HSIDIVF | H7_CR_DXCKRDY;
         }
@@ -3864,7 +3960,7 @@ impl Registers {
             if self.variant == Variant::WB {
                 self.write_wb(&mut state, offset, before);
             }
-            if self.variant == Variant::H7
+            if matches!(self.variant, Variant::H5 | Variant::H7)
                 && offset == H7_CR
                 && (before ^ value) & H7_CR_HSIDIV != 0
             {
@@ -4039,10 +4135,10 @@ impl Registers {
             (Variant::C0, 1) => Osc::Hse,
             (Variant::C0, 3) => Osc::Lsi,
             (Variant::C0, 4) => Osc::Lse,
-            (Variant::H7, 0) => Osc::Hsi,
-            (Variant::H7, 1) => Osc::Csi,
-            (Variant::H7, 2) => Osc::Hse,
-            (Variant::H7, 3) => Osc::Pll,
+            (Variant::H5 | Variant::H7, 0) => Osc::Hsi,
+            (Variant::H5 | Variant::H7, 1) => Osc::Csi,
+            (Variant::H5 | Variant::H7, 2) => Osc::Hse,
+            (Variant::H5 | Variant::H7, 3) => Osc::Pll,
             (Variant::F4 | Variant::F2, 0) => Osc::Hsi,
             (Variant::F4 | Variant::F2, 1) => Osc::Hse,
             (Variant::F4 | Variant::F2, 2) => Osc::Pll,
@@ -4278,7 +4374,9 @@ impl Rcc {
         let variant = match r.or_enum(
             "variant",
             "f4",
-            &["f2", "f4", "l4", "l49", "l4plus", "u5", "wb", "c0", "h7"],
+            &[
+                "f2", "f4", "l4", "l49", "l4plus", "u5", "wb", "c0", "h5", "h7",
+            ],
         )? {
             "f2" => Variant::F2,
             "l4" => Variant::L4,
@@ -4287,12 +4385,13 @@ impl Rcc {
             "u5" => Variant::U5,
             "wb" => Variant::WB,
             "c0" => Variant::C0,
+            "h5" => Variant::H5,
             "h7" => Variant::H7,
             _ => Variant::F4,
         };
         let mut defaults = Frequencies::default();
-        if variant == Variant::H7 {
-            // An H7's HSI is 64 MHz, not 16.
+        if matches!(variant, Variant::H5 | Variant::H7) {
+            // The H5 and H7 HSI is 64 MHz, not 16.
             defaults.hsi = H7_HSI_HZ;
         }
         let hse = r.optional::<u64>("hse")?;
@@ -4744,7 +4843,7 @@ pub static CLASS: DeviceClass = DeviceClass {
             required: false,
             summary: "which register layout: \"f2\" (RM0033), \"f4\" (RM0090), \"l4\" (RM0351, \
                       L47x/L48x), \"l49\" (RM0351, L49x/L4Ax), \"l4plus\" (RM0432), \"u5\" \
-                      (RM0456), \"wb\" (RM0434) or \"c0\" (RM0490)",
+                      (RM0456), \"wb\" (RM0434), \"c0\" (RM0490), \"h5\" (RM0481) or \"h7\" (RM0433)",
         },
         PropertySpec {
             name: "hse",
@@ -4956,10 +5055,9 @@ pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
 #[must_use]
 pub fn schema() -> ClassSchema {
     let mut schema = ClassSchema::new(CLASS_NAME)
-        .prop(
-            PropSchema::new("variant", ValueKind::Str)
-                .values(&["f2", "f4", "l4", "l49", "l4plus", "u5", "wb", "c0", "h7"]),
-        )
+        .prop(PropSchema::new("variant", ValueKind::Str).values(&[
+            "f2", "f4", "l4", "l49", "l4plus", "u5", "wb", "c0", "h5", "h7",
+        ]))
         .prop(PropSchema::new("hse", ValueKind::Uint))
         .prop(PropSchema::new("hsi", ValueKind::Uint))
         .prop(PropSchema::new("lse", ValueKind::Uint))
