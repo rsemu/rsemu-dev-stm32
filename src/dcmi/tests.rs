@@ -131,6 +131,27 @@ fn a_snapshot_by_cpu_reads_the_frame_word_by_word_and_clears_capture() {
 }
 
 #[test]
+fn clearing_capture_waits_for_an_armed_or_running_snapshot() {
+    let end = 2 * L + 4 * L; // JPEG ends at VSYNC.
+    for stop in [1, 3 * L] {
+        let (d, _) = rig_with(DvpTiming::new(4, 2), Variant::F7);
+        let cr = ON | CR_CM | CR_JPEG;
+        poke(&d, R_CR, cr | CR_CAPTURE);
+        let mut got = poll_until(&d, stop);
+        poke(&d, R_CR, cr);
+        assert_eq!(peek(&d, R_CR), cr | CR_CAPTURE);
+        got.extend(poll_until(&d, end - 1));
+        assert_eq!(peek(&d, R_CR), cr | CR_CAPTURE);
+        assert_eq!(peek(&d, R_RIS) & IT_FRAME, 0);
+        d.advance_to(end);
+        assert_eq!(peek(&d, R_CR), cr);
+        assert_ne!(peek(&d, R_RIS) & IT_FRAME, 0);
+        assert_eq!(got, words(&whole_frame()));
+        assert!(poll_until(&d, end + FRAME).is_empty());
+    }
+}
+
+#[test]
 fn the_ninth_word_on_a_full_fifo_is_an_overrun_and_the_frame_is_dropped() {
     let (d, _) = rig();
     poke(&d, R_IER, IT_OVR);
@@ -348,9 +369,12 @@ fn a_debug_read_pops_nothing_and_a_silent_sensor_is_waited_for() {
     let (silent, sfake) = rig();
     *sfake.0.lock() = None;
     poke(&silent, R_CR, ON | CR_CAPTURE | CR_CM);
+    poke(&silent, R_CR, ON | CR_CM);
     silent.advance_to(10 * SILENT_RETRY);
     assert_eq!(peek(&silent, R_RIS), 0);
     assert_ne!(peek(&silent, R_CR) & CR_CAPTURE, 0, "still waiting");
+    poke(&silent, R_CR, 0);
+    assert_eq!(peek(&silent, R_CR), 0, "disabling the interface cancels");
 }
 
 fn save(d: &Dcmi) -> Vec<u8> {

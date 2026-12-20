@@ -113,9 +113,13 @@
 //!
 //! `CAPTURE` arms the interface for the next frame start (§15.5.4). In
 //! snapshot mode (`CM = 1`) one frame is captured and `CAPTURE` clears at its
-//! end; in continuous mode every frame `FCRC` admits (all, one in two, one in
-//! four), and clearing `CAPTURE` takes effect at the end of the frame in
-//! progress — until then the bit reads back set. With `CROP`, `VST` lines are
+//! end. Even a software clear before the frame starts waits for that frame
+//! while the interface stays enabled. This follows the suspend sequence in
+//! rsemu/rsemu#312. RM0433 §34.7.1 describes the automatic clear but leaves
+//! the early software write unspecified. In continuous mode every frame
+//! `FCRC` admits is captured (all, one in two, one in four), and clearing
+//! `CAPTURE` waits for a frame already in progress to finish.
+//! With `CROP`, `VST` lines are
 //! skipped and `VLINE + 1` taken, and in each `HOFFCNT` `PIXCLK`s skipped and
 //! `CAPCNT + 1` taken. The F7/H7's `LSM`/`OELS` then keep every other line
 //! and `BSM`/`OEBS` one byte in two, one in four or two in four (applied
@@ -1114,7 +1118,7 @@ impl Shared {
         match offset {
             R_CR => {
                 let was = s.regs.cr;
-                let cr = value & self.variant.cr_mask();
+                let mut cr = value & self.variant.cr_mask();
                 if cr & CR_ENABLE == 0 {
                     // Disabled: the interface lets go of the sensor, the FIFO
                     // and any capture.
@@ -1135,11 +1139,14 @@ impl Shared {
                         s.frame_count = 0;
                         s.stop_pending = false;
                     }
-                    if was & CR_CAPTURE != 0 && cr & CR_CAPTURE == 0 && cr & CR_CM == 0 && capturing
-                    {
-                        // §15.8.1: "the bit will be effectively cleared after
-                        // the frame end".
-                        s.stop_pending = true;
+                    if was & CR_CAPTURE != 0 && cr & CR_CAPTURE == 0 {
+                        if was & CR_ENABLE != 0 && was & cr & CR_CM != 0 {
+                            // Keep the snapshot armed for begin_frame. Its
+                            // own end_of_capture performs the pending clear.
+                            cr |= CR_CAPTURE;
+                        } else if cr & CR_CM == 0 && capturing {
+                            s.stop_pending = true;
+                        }
                     }
                     s.regs.cr = cr;
                 }
