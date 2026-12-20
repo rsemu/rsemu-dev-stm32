@@ -777,6 +777,32 @@ fn slave() -> Harness {
 }
 
 #[test]
+fn a_slave_sees_nss_low_before_the_first_edge_and_after_restore() {
+    let h = slave();
+    let id = WireId::new(1);
+    let nss = Device::sink(&h.spi, pin::NSS_IN, &[id]).unwrap();
+    let wire = Wire::builder().source(id).sink(nss.sink, nss.line).build();
+    assert!(!wire.set(id, Level::Low));
+    h.write(CR2, 2);
+    h.write(CR1, CR1_SPE);
+    h.write_bytes(TXDR, &[0x12, 0x34]);
+    let saved = snapshot(&h.spi);
+    assert_eq!(h.bus.transfer(0x56), 0x12);
+    assert_eq!(h.sr() >> 16, 1);
+    let after = snapshot(&h.spi);
+
+    restore(&h.spi, &saved);
+    wire.refresh();
+    assert_eq!(h.bus.transfer(0x56), 0x12);
+    assert_eq!(snapshot(&h.spi), after);
+    wire.set(id, Level::High);
+    assert_eq!(h.bus.transfer(0x78), 0xff);
+    wire.set(id, Level::Low);
+    assert_eq!(h.bus.transfer(0x78), 0x34);
+    assert_eq!(h.read_n(RXDR, 2), [0x56, 0x78]);
+}
+
+#[test]
 fn slave_requires_spe_clock_and_an_active_select() {
     let h = slave();
     let nss = Device::sink(&h.spi, pin::NSS_IN, &[WireId::new(1)]).unwrap();

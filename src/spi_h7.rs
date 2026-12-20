@@ -2357,6 +2357,9 @@ impl Device for Stm32SpiH7 {
                 .delivery
                 .store(DELIVERY_UNKNOWN, Ordering::Relaxed);
         } else {
+            // An unpulled wire starts low and may deliver no edge before
+            // the first transfer. An unwired NSS pad still idles high.
+            self.shared.state.lock().nss_in = Level::Low;
             self.shared.nss_wired.store(true, Ordering::Relaxed);
         }
         let sink = Arc::new(InputSink {
