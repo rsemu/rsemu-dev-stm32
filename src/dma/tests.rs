@@ -378,6 +378,92 @@ fn arm_p2m(rig: &Rig, periph: u64, mem: u64, n: u32, extra: u32) {
 }
 
 #[test]
+fn fifo_streams_move_every_byte_in_both_directions() {
+    let periph = RAM_BASE;
+    let mem = RAM_BASE + 0x100;
+    for psize in 0..=2 {
+        for msize in 0..=2 {
+            for dir in [0, 1] {
+                let rig = Rig::stream();
+                let (src, dst) = if dir == 0 {
+                    (periph, mem)
+                } else {
+                    (mem, periph)
+                };
+                let count = 8 >> psize;
+                rig.put(src, Width::U32, 0xdbff_d8ff);
+                rig.put(src + 4, Width::U32, 0x1000_8400);
+                rig.poke(s_cr(0) + 0x14, 7); // DMDIS, FTH = full
+                arm_p2m(
+                    &rig,
+                    periph,
+                    mem,
+                    count,
+                    S_CR_PINC | (psize << 11) | (msize << 13) | (dir << 6),
+                );
+                rig.dma.set_request(0, Level::High);
+                assert_eq!(rig.dma.pump(1), 1);
+                assert_eq!(rig.dma.remaining(0), count - 1);
+                if dir == 0 && psize < msize {
+                    assert_eq!(rig.get(dst, Width::U32), 0, "still packing");
+                }
+                assert_eq!(rig.dma.pump(8), u64::from(count - 1));
+                assert_eq!(rig.get(dst, Width::U32), 0xdbff_d8ff);
+                assert_eq!(rig.get(dst + 4, Width::U32), 0x1000_8400);
+                assert_eq!(rig.byte(dst + 8), 0);
+                assert_ne!(rig.isr() & (1 << S_TCIF), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_partial_memory_word_flushes_at_transfer_end_or_software_disable() {
+    for count in [3, 8] {
+        let rig = Rig::stream();
+        let dst = RAM_BASE + 0x100;
+        rig.put(RAM_BASE, Width::U32, 0x4433_2211);
+        rig.put(dst, Width::U32, 0xffff_ffff);
+        rig.poke(s_cr(0) + 0x14, S_FCR_DMDIS);
+        arm_p2m(&rig, RAM_BASE, dst, count, S_CR_PINC | (2 << 13));
+        rig.dma.set_request(0, Level::High);
+        assert_eq!(rig.dma.pump(3), 3);
+        if count == 8 {
+            assert_eq!(rig.get(dst, Width::U32), 0xffff_ffff);
+            rig.poke(s_cr(0), 0);
+        }
+        assert_eq!(rig.get(dst, Width::U32), 0x0033_2211);
+        assert_eq!(rig.dma.remaining(0), count - 3);
+    }
+}
+
+#[test]
+fn a_fault_in_an_unpacked_write_stops_the_stream_before_ndtr_advances() {
+    let rig = Rig::stream();
+    rig.put(RAM_BASE, Width::U32, 0x4433_2211);
+    let dst = RAM_BASE + RAM_LEN - 2;
+    rig.poke(s_cr(0) + 0x14, S_FCR_DMDIS);
+    arm_p2m(&rig, RAM_BASE, dst, 2, 2 << 11);
+    rig.dma.set_request(0, Level::High);
+    assert_eq!(rig.dma.pump(4), 1);
+    assert_eq!(rig.get(dst, Width::U16), 0x2211);
+    assert_eq!(rig.dma.remaining(0), 2);
+    assert_ne!(rig.isr() & (1 << S_TEIF), 0);
+}
+
+#[test]
+fn direct_streams_ignore_msize() {
+    let rig = Rig::stream();
+    rig.put(RAM_BASE, Width::U32, 0x4433_2211);
+    let mem = RAM_BASE + 0x100;
+    arm_p2m(&rig, RAM_BASE, mem, 2, 2 << 11);
+    rig.dma.set_request(0, Level::High);
+    assert_eq!(rig.dma.pump(8), 2);
+    assert_eq!(rig.get(mem, Width::U32), 0x4433_2211);
+    assert_eq!(rig.get(mem + 4, Width::U32), 0x4433_2211);
+}
+
+#[test]
 fn a_peripheral_request_moves_one_unit_per_request() {
     let rig = Rig::stream();
     let periph = RAM_BASE + 0x20;
@@ -759,6 +845,71 @@ fn a_dma_peripheral_peer_is_polled_for_readiness() {
 // ---------------------------------------------------------------------------
 // snapshots, debug accesses, properties
 // ---------------------------------------------------------------------------
+
+fn dma_image(rig: &Rig) -> Vec<u8> {
+    let mut shape = MachineShape::new();
+    shape.add_device("dma", CLASS_NAME).unwrap();
+    let mut w = StateWriter::new(shape);
+    let mut chunk = w.chunk("dma", CLASS_NAME, STATE_VERSION).unwrap();
+    Device::save(&rig.dma, &mut chunk).unwrap();
+    let bytes = w.to_vec().unwrap();
+    StateReader::new(&bytes)
+        .unwrap()
+        .load_raw("dma")
+        .unwrap()
+        .2
+        .to_vec()
+}
+
+#[test]
+fn a_partial_fifo_item_survives_a_snapshot_in_both_directions() {
+    for dir in [0, 1] {
+        let saved = Rig::stream();
+        let mem = RAM_BASE + 0x100;
+        let (src, dst) = if dir == 0 {
+            (RAM_BASE, mem)
+        } else {
+            (mem, RAM_BASE)
+        };
+        saved.put(src, Width::U32, 0x4433_2211);
+        saved.poke(s_cr(0) + 0x14, S_FCR_DMDIS);
+        arm_p2m(&saved, RAM_BASE, mem, 4, S_CR_PINC | (2 << 13) | (dir << 6));
+        saved.dma.set_request(0, Level::High);
+        assert_eq!(saved.dma.pump(1), 1);
+        let bytes = dma_image(&saved);
+        let restored = Rig::stream();
+        Device::load(&restored.dma, &mut ChunkReader::new(&bytes)).unwrap();
+        assert_eq!(dma_image(&restored), bytes);
+        // A wider memory item is fetched just once, or written only when
+        // full. Restore only the bytes the controller has yet to read.
+        if dir == 0 {
+            restored.put(src, Width::U32, 0x4433_2200);
+        } else {
+            restored.put(dst, Width::U8, 0x11);
+        }
+        for rig in [&saved, &restored] {
+            assert_eq!(rig.dma.pump(8), 3);
+            assert_eq!(rig.get(dst, Width::U32), 0x4433_2211);
+        }
+        assert_eq!(dma_image(&saved), dma_image(&restored));
+    }
+}
+
+#[test]
+fn v2_starts_each_unit_with_an_empty_fifo() {
+    let mut table = Migrations::new();
+    migrations(&mut table).unwrap();
+    for rig in [Rig::channel(), Rig::stream()] {
+        let current = dma_image(&rig);
+        // v2: unit count, nine register words, three flag bytes and two
+        // latch words per unit, then CSELR.
+        let v2 = &current[..1 + 47 * rig.dma.variant().units() + 4];
+        let upgraded = table
+            .upgrade(CLASS_NAME, 2, STATE_VERSION, v2.into())
+            .unwrap();
+        assert_eq!(&*upgraded, current);
+    }
+}
 
 #[test]
 fn dma_state_survives_save_and_load_mid_transfer() {

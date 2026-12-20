@@ -522,6 +522,8 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
         c.add_classes(register_classes, bind, schemas())?;
         #[cfg(feature = "dev-stm32-octospi")]
         octospi::migrations(c.migrations_mut())?;
+        #[cfg(feature = "dev-stm32-dma")]
+        dma::migrations(c.migrations_mut())?;
         #[cfg(feature = "dev-stm32")]
         usart::migrations(c.migrations_mut())?;
         #[cfg(feature = "dev-stm32-flash")]

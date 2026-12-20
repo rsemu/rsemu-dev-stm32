@@ -492,6 +492,28 @@ mod with_dma2 {
     }
 
     #[test]
+    fn a_snapshot_unpacks_dcmi_words_into_a_byte_buffer() {
+        let (d, dma, space) = pair();
+        // DMA2 stream 1, PSIZE = word, MSIZE = byte, FIFO enabled.
+        poke_dma(&dma, s_cr(1) + 8, (DCMI_BASE + R_DR) as u32);
+        poke_dma(&dma, s_cr(1) + 0x0c, RAM_BASE as u32);
+        poke_dma(&dma, s_cr(1) + 4, 8);
+        poke_dma(&dma, s_cr(1) + 0x14, 7);
+        poke_dma(&dma, s_cr(1), (1 << 25) | (2 << 11) | (1 << 10) | 1);
+        let cr = ON | CR_CM | CR_JPEG;
+        poke(&d, R_CR, cr | CR_CAPTURE);
+        poke(&d, R_CR, cr);
+        d.advance_to(2 * L + FRAME);
+        let mut buf = [0u8; 32];
+        space
+            .read_bytes(RAM_BASE, &mut buf, MemAttrs::DEBUG)
+            .unwrap();
+        assert_eq!(dma.remaining(1), 0);
+        assert_eq!(buf.as_slice(), whole_frame());
+        assert_eq!(peek(&d, R_RIS) & (IT_FRAME | IT_OVR), IT_FRAME);
+    }
+
+    #[test]
     fn an_unarmed_stream_leaves_the_fifo_to_overflow_at_a_line_end() {
         let (d, _dma, _space) = pair();
         // Sixteen words: more than the FIFO holds.

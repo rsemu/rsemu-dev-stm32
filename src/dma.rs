@@ -7,6 +7,8 @@
 //!   `LISR`/`HISR`/`LIFCR`/`HIFCR`, `SxCR`/`SxNDTR`/`SxPAR`/`SxM0AR`/`SxM1AR`
 //!   /`SxFCR`, the software/hardware priority pair of §10.3.2, the
 //!   double-buffer mode of §10.3.10 and the memory-to-memory mode of §10.3.11.
+//! * ST **RM0433** (STM32H742/743/750/753), §15.3, "Programmable data
+//!   width, packing/unpacking, endianness" and "FIFO flush".
 //! * ST **RM0351** rev 9 (STM32L4x5/L4x6), §11 — the **channel-based**
 //!   controller of the F0/F1/F3/L0/L1/L4/G0/G4/WB: seven channels,
 //!   `ISR`/`IFCR`, `CCRx`/`CNDTRx`/`CPARx`/`CMARx`, `CSELR`, and Table 41's
@@ -14,7 +16,7 @@
 //!
 //! **No emulator source of any licence was consulted** (`CLAUDE.md`,
 //! provenance). Every bit position, every reset value and every rule below is
-//! from one of those two manuals.
+//! from the manuals above.
 //!
 //! # One engine, two faces
 //!
@@ -226,13 +228,19 @@
 //! comes with it — including the faces' disagreement about who clears `EN`
 //! at the end of a normal transfer (the stream itself, RM0090 §10.5.5; only
 //! software on a channel, RM0351 §11.6.3, whose re-enable then starts from
-//! whatever `CNDTRx` holds); `PSIZE`/`MSIZE` with RM0351 Table 41's truncate-on-narrowing
-//! and zero-extend-on-widening; `PINC`/`MINC` and the stream face's `PINCOS`;
+//! whatever `CNDTRx` holds); `PINC`/`MINC` and the stream face's `PINCOS`;
 //! `CIRC` reload; the stream face's `DBM`/`CT` double buffer; `MEM2MEM` and
 //! stream `DIR=10`; **`CHSEL`/`CSELR` gating the request**; **`PFCTRL`, with
 //! the peripheral ending the transfer**; `HTIF` at the midpoint, `TCIF` at
 //! zero, `TEIF` on a bus fault and on an illegal configuration; per-unit
 //! interrupt outputs; priority arbitration; the whole of the snapshot.
+//!
+//! **Data widths.** A channel truncates on narrowing and zero-extends on
+//! widening (RM0351 Table 41). A stream in direct mode uses `PSIZE` on both
+//! ports. With `DMDIS` set, the stream packs or unpacks in little-endian
+//! order, counting one `PSIZE` item per request. Each complete `MSIZE`
+//! item moves in a separate memory access. A partial final write uses
+//! `MSIZE` too, with zeroes for the unspecified trailing bytes.
 //!
 //! **DMAMUX** (RM0432 §14), which the L4+/G4/H7/WB route requests through, is
 //! a separate class, `st.dmamux`; `mux = true` on *this* object is still
@@ -241,11 +249,8 @@
 //!
 //! Not modelled, and stored-and-inert rather than silently absent:
 //!
-//! * **The stream FIFO.** `SxFCR` round-trips, `FS` reads as empty and `FEIF`
-//!   is never raised. `MBURST`/`PBURST` are stored. Direct mode and FIFO mode
-//!   move the same bytes here; what a FIFO buys on the part is bus efficiency
-//!   and a burst's timing, and neither is visible to firmware that is not
-//!   measuring the bus.
+//! * **FIFO timing and thresholds.** `FS` reads as empty and `FEIF` is never
+//!   raised. `FTH`, `MBURST` and `PBURST` are stored.
 //! * **`DMEIF`, the direct-mode error.** Nothing raises it.
 //!
 //! # The clock gate
@@ -298,7 +303,8 @@ pub const CLASS_NAME: &str = "st.dma";
 ///
 /// 2: the request latch became one bit per *selector slot* rather than one
 /// boolean per unit, when `CHSEL` started gating (RM0090 Table 43).
-const STATE_VERSION: u32 = 2;
+/// 3: bytes left between requests while adapting stream data widths.
+const STATE_VERSION: u32 = 3;
 
 /// The most units either face has — eight, the stream controller's.
 pub const MAX_UNITS: usize = 8;
@@ -419,6 +425,7 @@ const C_CR_MASK: u32 = 0x0000_7fff;
 const S_FCR_RESET: u32 = 0x0000_0021;
 /// The writable part of `SxFCR`: `FTH`, `DMDIS`, `FEIE`. `FS` is read-only.
 const S_FCR_WRITABLE: u32 = 0b1000_0111;
+const S_FCR_DMDIS: u32 = 1 << 2;
 
 // Normalised event flags, one byte per unit. The two faces pack these
 // differently into their status words; the engine only ever sees these.
@@ -460,6 +467,14 @@ enum Dir {
     MemToPeriph,
 }
 
+/// Bytes waiting for the next peripheral request. At most three, in
+/// transfer order starting at the least significant byte.
+#[derive(Debug, Clone, Copy, Default)]
+struct Residue {
+    data: u32,
+    bytes: u8,
+}
+
 /// One unit's programming, plus the pointers a running transfer walks.
 #[derive(Debug, Clone, Copy)]
 struct Unit {
@@ -481,6 +496,7 @@ struct Unit {
     cur_par: u32,
     /// The memory-port pointer, stepped by `MINC`.
     cur_mar: u32,
+    residue: Residue,
     /// `EN` was seen going 0→1 and the pointers are loaded.
     running: bool,
     /// `HTIF` has already been raised for this pass through the buffer.
@@ -504,6 +520,7 @@ impl Unit {
             cur_ndtr: 0,
             cur_par: 0,
             cur_mar: 0,
+            residue: Residue { data: 0, bytes: 0 },
             running: false,
             half_done: false,
             flags: 0,
@@ -545,6 +562,8 @@ struct Config {
     pw: Width,
     /// The width the memory port moves per beat.
     mw: Width,
+    /// A stream with FIFO enabled and different port widths.
+    pack: bool,
     /// What `PINC` steps the peripheral pointer by — `PINCOS` forces four.
     pstep: u32,
     /// `PL`, the software priority. Higher wins.
@@ -601,10 +620,70 @@ pub(crate) type Routed = Arc<dyn Fn() -> bool + Send + Sync>;
 /// A single beat, planned with the lock held and executed without it.
 #[derive(Debug, Clone, Copy)]
 struct Beat {
-    src: u64,
-    dst: u64,
-    src_w: Width,
-    dst_w: Width,
+    cfg: Config,
+    par: u64,
+    mar: u32,
+    residue: Residue,
+    final_item: bool,
+}
+
+impl Beat {
+    fn memory_address(&mut self) -> u64 {
+        let addr = self.mar;
+        if self.cfg.minc {
+            self.mar = addr.wrapping_add(self.cfg.mw.bytes() as u32);
+        }
+        u64::from(addr)
+    }
+
+    /// One peripheral access per request, even if several memory accesses
+    /// fit in that item or a memory word spans several requests.
+    fn transfer(&mut self, bus: &AddressSpace, attrs: MemAttrs) -> MemResult {
+        let Config {
+            dir, pw, mw, pack, ..
+        } = self.cfg;
+        if !pack {
+            let mar = self.memory_address();
+            let (src, from, dst, to) = match dir {
+                Dir::PeriphToMem => (self.par, pw, mar, mw),
+                Dir::MemToPeriph => (mar, mw, self.par, pw),
+            };
+            let value = bus.read(src, from, attrs)?;
+            return bus.write(dst, to, value & to.mask(), attrs);
+        }
+
+        let mut data = u64::from(self.residue.data);
+        let mut bytes = u64::from(self.residue.bytes);
+        match dir {
+            Dir::PeriphToMem => {
+                data |= bus.read(self.par, pw, attrs)? << (bytes * 8);
+                bytes += pw.bytes();
+                while bytes >= mw.bytes() || (bytes != 0 && self.final_item) {
+                    bus.write(self.memory_address(), mw, data & mw.mask(), attrs)?;
+                    data >>= mw.bits();
+                    bytes = bytes.saturating_sub(mw.bytes());
+                }
+            }
+            Dir::MemToPeriph => {
+                while bytes < pw.bytes() {
+                    data |= bus.read(self.memory_address(), mw, attrs)? << (bytes * 8);
+                    bytes += mw.bytes();
+                }
+                bus.write(self.par, pw, data & pw.mask(), attrs)?;
+                data >>= pw.bits();
+                bytes -= pw.bytes();
+            }
+        }
+        self.residue = if self.final_item {
+            Residue::default()
+        } else {
+            Residue {
+                data: data as u32,
+                bytes: bytes as u8,
+            }
+        };
+        Ok(())
+    }
 }
 
 /// The width `PSIZE`/`MSIZE` code `code` selects, or `None` for the reserved
@@ -728,7 +807,11 @@ impl Shared {
                     _ => return None,
                 };
                 let pw = size_width((u.cr >> 11) & 3)?;
-                let mw = size_width((u.cr >> 13) & 3)?;
+                let mw = if u.fcr & S_FCR_DMDIS != 0 {
+                    size_width((u.cr >> 13) & 3)?
+                } else {
+                    pw
+                };
                 let mut ie = 0u8;
                 if u.cr & S_CR_TCIE != 0 {
                     ie |= F_TC;
@@ -755,6 +838,7 @@ impl Shared {
                     minc: u.cr & S_CR_MINC != 0,
                     pw,
                     mw,
+                    pack: pw != mw,
                     // `PINCOS` forces the peripheral increment to four
                     // regardless of `PSIZE` — RM0090 §10.5.5.
                     pstep: if u.cr & S_CR_PINCOS != 0 {
@@ -801,6 +885,7 @@ impl Shared {
                     minc: u.cr & C_CR_MINC != 0,
                     pw,
                     mw,
+                    pack: false,
                     pstep: pw.bytes() as u32,
                     prio: ((u.cr >> 12) & 3) as u8,
                     ie,
@@ -1048,7 +1133,7 @@ impl Shared {
             (_, 0x08) => u.par,
             (_, 0x0c) => u.m0ar,
             (Variant::Stream, 0x10) => u.m1ar,
-            // `FS` reads 100b, "FIFO empty", because there is no FIFO here.
+            // FIFO occupancy is not timed. `FS` reads 100b, "FIFO empty".
             (Variant::Stream, 0x14) => (u.fcr & S_FCR_WRITABLE) | 0x20,
             _ => 0,
         }
@@ -1098,8 +1183,26 @@ impl Shared {
             let now_enabled = u.cr & CR_EN != 0;
             if !now_enabled {
                 u.running = false;
-            }
-            if !was_enabled && now_enabled {
+                // RM0433, FIFO flush: disabling a receiving stream writes
+                // the remaining bytes at MSIZE. Discard prefetched TX data.
+                let residue = ::core::mem::take(&mut u.residue);
+                let addr = u64::from(u.cur_mar);
+                if residue.bytes != 0
+                    && let Some(cfg) = self.config(&state, unit)
+                    && cfg.dir == Dir::PeriphToMem
+                {
+                    drop(state);
+                    if let Some((bus, requester)) = self.bus() {
+                        let attrs = MemAttrs::DEFAULT.with_requester(requester);
+                        if bus
+                            .write(addr, cfg.mw, u64::from(residue.data), attrs)
+                            .is_err()
+                        {
+                            self.state.lock().unit[unit].flags |= F_TE;
+                        }
+                    }
+                }
+            } else if !was_enabled {
                 self.arm(unit, &mut state);
             }
             return 1 << unit;
@@ -1117,7 +1220,11 @@ impl Shared {
             (_, 0x08) if !protected => u.par = value,
             (_, 0x0c) if !protected => u.m0ar = value,
             (Variant::Stream, 0x10) => u.m1ar = value,
-            (Variant::Stream, 0x14) => u.fcr = value & S_FCR_WRITABLE,
+            (Variant::Stream, 0x14) => {
+                // A running stream protects DMDIS and FTH (RM0090 §10.5.10).
+                let mask = if protected { 1 << 7 } else { S_FCR_WRITABLE };
+                u.fcr = (u.fcr & !mask) | (value & mask);
+            }
             _ => {}
         }
         0
@@ -1163,6 +1270,7 @@ impl Shared {
         }
         u.cur_par = u.par;
         u.cur_mar = if cfg.dbm && cfg.ct { u.m1ar } else { u.m0ar };
+        u.residue = Residue::default();
         u.half_done = false;
         u.running = u.cur_ndtr != 0;
         // An edge latched while the unit was off buys nothing now: a disabled
@@ -1222,33 +1330,18 @@ impl Shared {
     }
 
     /// Plan `unit`'s next beat, with the lock held and nothing called outward.
-    ///
-    /// The `bool` alongside is `PFCTRL`, carried out of the lock so the caller
-    /// knows whether to ask the peripheral about the end of the transfer.
-    fn plan(&self, state: &State, unit: usize) -> Option<(Beat, bool)> {
+    fn plan(&self, state: &State, unit: usize) -> Option<Beat> {
         let u = &state.unit[unit];
         if !u.running || u.cur_ndtr == 0 {
             return None;
         }
-        let cfg = self.config(state, unit)?;
-        let u = &state.unit[unit];
-        let (pw, mw) = (cfg.pw, cfg.mw);
-        let (par, mar) = (u64::from(u.cur_par), u64::from(u.cur_mar));
-        let beat = match cfg.dir {
-            Dir::PeriphToMem => Beat {
-                src: par,
-                dst: mar,
-                src_w: pw,
-                dst_w: mw,
-            },
-            Dir::MemToPeriph => Beat {
-                src: mar,
-                dst: par,
-                src_w: mw,
-                dst_w: pw,
-            },
-        };
-        Some((beat, cfg.pfctrl))
+        Some(Beat {
+            cfg: self.config(state, unit)?,
+            par: u64::from(u.cur_par),
+            mar: u.cur_mar,
+            residue: u.residue,
+            final_item: u.cur_ndtr == 1,
+        })
     }
 
     /// Account for a beat that has already happened. Returns the unit's new
@@ -1256,7 +1349,7 @@ impl Shared {
     ///
     /// `last` is the peripheral's answer to "was that your final item?",
     /// sampled before the beat and meaningful only under `PFCTRL`.
-    fn commit(&self, unit: usize, faulted: bool, last: bool) -> Level {
+    fn commit(&self, unit: usize, beat: Beat, faulted: bool, last: bool) -> Level {
         let mut state = self.state.lock();
         let Some(cfg) = self.config(&state, unit) else {
             return Level::Low;
@@ -1268,13 +1361,13 @@ impl Shared {
             u.flags |= F_TE;
             u.cr &= !CR_EN;
             u.running = false;
+            u.residue = Residue::default();
         } else {
             if cfg.pinc {
                 u.cur_par = u.cur_par.wrapping_add(cfg.pstep);
             }
-            if cfg.minc {
-                u.cur_mar = u.cur_mar.wrapping_add(cfg.mw.bytes() as u32);
-            }
+            u.cur_mar = beat.mar;
+            u.residue = beat.residue;
             u.cur_ndtr = u.cur_ndtr.wrapping_sub(1);
             if !u.half_done && u.ndtr >= 2 && u.cur_ndtr <= u.ndtr / 2 {
                 u.half_done = true;
@@ -1537,7 +1630,7 @@ impl Shared {
         let Some(cand) = chosen else { return false };
         let unit = cand.unit;
 
-        let Some((beat, pfctrl)) = ({
+        let Some(mut beat) = ({
             let state = self.state.lock();
             self.plan(&state, unit)
         }) else {
@@ -1549,20 +1642,11 @@ impl Shared {
         // part the signal arrives with the data — and because a peripheral
         // whose last word has just been read out has nothing left to answer
         // with. Nothing of ours is held, as for every other outward call here.
-        let last = pfctrl && self.peer(unit).is_some_and(|peer| peer.dma_last());
+        let last = beat.cfg.pfctrl && self.peer(unit).is_some_and(|peer| peer.dma_last());
+        beat.final_item |= last;
 
-        // Nothing of ours is held for either access.
-        let moved = bus.read(beat.src, beat.src_w, attrs).and_then(|value| {
-            // RM0351 Table 41: a narrowing conversion keeps the least
-            // significant bytes, a widening one zero-extends.
-            let truncated = match beat.dst_w.bytes() {
-                n if n >= 8 => value,
-                n => value & ((1u64 << (n * 8)) - 1),
-            };
-            bus.write(beat.dst, beat.dst_w, truncated, attrs)
-        });
-
-        let level = self.commit(unit, moved.is_err(), last);
+        let moved = beat.transfer(bus, attrs);
+        let level = self.commit(unit, beat, moved.is_err(), last);
         // The edge is spent whether or not the beat faulted: the peripheral
         // was served, and a fault is not a reason to serve it twice.
         self.spend_request(unit, cand.sel);
@@ -2166,7 +2250,12 @@ impl Device for Dma {
             w.write_u32(self.shared.latch_bits(&self.shared.held, unit))?;
             w.write_u32(self.shared.latch_bits(&self.shared.pending, unit))?;
         }
-        w.write_u32(state.cselr)
+        w.write_u32(state.cselr)?;
+        for u in &state.unit[..self.shared.units] {
+            w.write_u8(u.residue.bytes)?;
+            w.write_u32(u.residue.data)?;
+        }
+        Ok(())
     }
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
@@ -2196,6 +2285,28 @@ impl Device for Dma {
             *slot = (r.read_u32()?, r.read_u32()?);
         }
         state.cselr = r.read_u32()?;
+        for unit in 0..units {
+            let bytes = r.read_u8()?;
+            let data = r.read_u32()?;
+            let valid = if bytes == 0 {
+                data == 0
+            } else {
+                // Only a wider memory port can leave bytes between requests.
+                state.unit[unit].running
+                    && self.shared.config(&state, unit).is_some_and(|cfg| {
+                        cfg.pack
+                            && u64::from(bytes) < cfg.mw.bytes()
+                            && u64::from(bytes).is_multiple_of(cfg.pw.bytes())
+                            && data >> (8 * bytes) == 0
+                    })
+            };
+            if !valid {
+                return Err(Error::State(format!(
+                    "invalid FIFO contents for DMA unit {unit}"
+                )));
+            }
+            state.unit[unit].residue = Residue { bytes, data };
+        }
         *self.shared.state.lock() = state;
         for (unit, &(held, pending)) in latch.iter().enumerate().take(units) {
             self.shared.set_latch_bits(&self.shared.held, unit, held);
@@ -2317,6 +2428,20 @@ impl Instance for Dma {
         self.attach_bus(space, ctx.requester());
         Ok(())
     }
+}
+
+/// Version 2 moved each request independently, so no partial item was pending.
+pub(crate) fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
+    migrations.register(CLASS_NAME, 2, |r, out| {
+        let units = r.read_u8()?;
+        out.write_u8(units)?;
+        out.extend_from_slice(r.take(r.remaining())?);
+        for _ in 0..units {
+            out.write_u8(0)?;
+            out.write_u32(0)?;
+        }
+        Ok(())
+    })
 }
 
 /// The `st.dma` device class.
