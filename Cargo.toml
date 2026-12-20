@@ -1188,6 +1188,18 @@ machine-stm32l496 = ["machine-stm32l476", "dev-stm32-firewall", "dev-stm32-crs",
 # already-permitted `purecrypto` that `dev-stm32-aes` brings.
 machine-stm32l4s5 = ["machine-stm32l496", "dev-stm32-dmamux", "dev-stm32-sdmmc", "dev-stm32-hash", "dev-stm32-aes", "dev-stm32-octospi", "dev-psram-qspi", "dev-stm32", "dev-stm32-adc", "dev-stm32-crc", "dev-stm32-crs", "dev-stm32-dbgmcu", "dev-stm32-dma", "dev-stm32-exti", "dev-stm32-firewall", "dev-stm32-flash", "dev-stm32-fmc", "dev-stm32-i2c-v2", "dev-stm32-pwr", "dev-stm32-rcc", "dev-stm32-rng", "dev-stm32-rtc", "dev-stm32-sdio", "dev-stm32-spi", "dev-stm32-tim", "dev-stm32-tsc", "dev-stm32-wdg", "machine-stm32l476", "rsemu-bus/bus-i2c", "rsemu-bus/bus-spi", "rsemu-bus/bus-swi", "rsemu-bus/bus-uart", "rsemu-bus/bus-usb", "rsemu-cpu-arm", "rsemu-cpu-arm/cpu-arm-v7m", "rsemu-cpu-arm/cpu-arm-v7m-fp", "rsemu-core/dev-medium", "rsemu-dev-storage", "rsemu-dev-storage/dev-sd-card", "rsemu-dev-usb", "rsemu-dev-usb/dev-usb-dwc2"]
 
+# STM32H573 Cortex-M33 user-flash boot, 640 KiB SRAM, H5 clock and
+# power controllers, GPIO, timers, serial buses, DMA, camera and RNG.
+machine-stm32h573 = [
+    "rsemu-cpu-arm", "rsemu-cpu-arm/cpu-arm-v7m", "rsemu-cpu-arm/cpu-arm-v8m",
+    "rsemu-cpu-arm/cpu-arm-v7m-fp", "dev-stm32", "dev-stm32-rcc", "dev-stm32-pwr",
+    "dev-stm32-exti", "dev-stm32-icache", "dev-stm32-tim", "dev-stm32-wdg",
+    "dev-stm32-crc", "dev-stm32-crs", "dev-stm32-rng", "dev-stm32-gpdma",
+    "dev-stm32-dcmi", "dev-stm32-i2c-v2", "dev-stm32-spi-h7",
+    "rsemu-dev-periph", "rsemu-dev-periph/dev-camera", "rsemu-bus/bus-i2c",
+    "rsemu-bus/bus-spi", "rsemu-bus/bus-swi", "rsemu-bus/bus-uart",
+]
+
 # The STM32U575 board (machines/stm32u575.machine plus the classes it names):
 # a Cortex-M33 with FPv5-SP-D16, 2 MiB of dual-bank flash and 768 KiB of SRAM,
 # as on ST's NUCLEO-U575ZI-Q, with TrustZone off (the factory option bytes).

@@ -1,0 +1,238 @@
+//! STM32H573. The thumb program adapts the U5 board test to the H5 RCC.
+#![cfg(feature = "machine-stm32h573")]
+
+mod common;
+
+use std::sync::Arc;
+
+use crate::common::catalog;
+use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::chardev::{CharPort, ports};
+use rsemu_core::machine::Machine;
+use rsemu_core::space::MemAttrs;
+use rsemu_core::value::Width;
+
+/// Where the flash array is, and so where `VTOR` points out of reset.
+const FLASH: usize = 0x0800_0000;
+/// The initial stack pointer: the top of SRAM1.
+const STACK: u32 = 0x2004_0000;
+/// The program's entry point, an offset into flash.
+const ENTRY: usize = 0x100;
+
+/// The program, from `ENTRY`. `GNU as` output, source alongside:
+///
+/// ```text
+/// 100: 4c0b       ldr   r4, =0x44020c00   @ RCC
+/// 102: 2101       movs  r1, #1
+/// 104: 0389       lsls  r1, r1, #14       @ APB2ENR.USART1EN
+/// 106: f8c4 10a4  str.w r1, [r4, #0xa4]
+/// 10a: 4d0a       ldr   r5, =0x40013800   @ USART1
+/// 10c: 2109       movs  r1, #9            @ CR1: UE | TE
+/// 10e: 6029       str   r1, [r5, #0]
+/// 110: a205       adr   r2, msg
+/// 112: 7813  next: ldrb r3, [r2]
+/// 114: 2b00       cmp   r3, #0
+/// 116: d006       beq   done
+/// 118: 69ee  wait: ldr  r6, [r5, #0x1c]   @ ISR
+/// 11a: 2780       movs  r7, #0x80         @ TXE
+/// 11c: 423e       tst   r6, r7
+/// 11e: d0fb       beq   wait
+/// 120: 62ab       str   r3, [r5, #0x28]   @ TDR
+/// 122: 3201       adds  r2, #1
+/// 124: e7f5       b     next
+/// 126: e7fe  done: b    done
+/// 128: "H5!\n\0"  msg, then the literal pool at 0x130
+/// ```
+const PROGRAM: [u8; 0x38] = [
+    0x0b, 0x4c, 0x01, 0x21, 0x89, 0x03, 0xc4, 0xf8, 0xa4, 0x10, 0x0a, 0x4d, 0x09, 0x21, 0x29, 0x60,
+    0x05, 0xa2, 0x13, 0x78, 0x00, 0x2b, 0x06, 0xd0, 0xee, 0x69, 0x80, 0x27, 0x3e, 0x42, 0xfb, 0xd0,
+    0xab, 0x62, 0x01, 0x32, 0xf5, 0xe7, 0xfe, 0xe7, 0x48, 0x35, 0x21, 0x0a, 0x00, 0x00, 0x00, 0xbf,
+    0x00, 0x0c, 0x02, 0x44, 0x00, 0x38, 0x01, 0x40,
+];
+
+/// Where `str.w r1, [r4, #0xa4]` — the clock enable — sits in [`PROGRAM`].
+const CLOCK_ENABLE: usize = 0x06;
+
+/// The flash image: a two-word vector table and the program.
+fn image(enable_clock: bool) -> Vec<u8> {
+    let mut image = vec![0u8; ENTRY + PROGRAM.len()];
+    image[0..4].copy_from_slice(&STACK.to_le_bytes());
+    image[4..8].copy_from_slice(&((FLASH + ENTRY) as u32 | 1).to_le_bytes());
+    image[ENTRY..].copy_from_slice(&PROGRAM);
+    if !enable_clock {
+        // Two NOPs where the RCC write was.
+        image[ENTRY + CLOCK_ENABLE..ENTRY + CLOCK_ENABLE + 4]
+            .copy_from_slice(&[0x00, 0xbf, 0x00, 0xbf]);
+    }
+    image
+}
+
+/// Build `board` out of the catalog with `firmware` in flash.
+fn boot(board: &str, firmware: Vec<u8>) -> (Machine, Arc<CharPort>) {
+    let entry = catalog::machine(board).expect("this build ships the board");
+    let mut options = catalog::build_options().expect("the catalog agrees with itself");
+    options.realize.media.insert("firmware", firmware);
+    let registry = catalog::registry().expect("a registry");
+    let machine = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
+        .unwrap_or_else(|e| panic!("{board} does not realize: {e}"));
+    let port = ports::open(&options.realize.hosts, "console").expect("USART1 opened it");
+    (machine, port)
+}
+
+/// Run for `ms` emulated milliseconds and return what reached the console.
+fn run(m: &mut Machine, port: &CharPort, ms: u64) -> String {
+    m.run_for(GlobalTime::from_nanos(ms * 1_000_000))
+        .expect("it runs");
+    String::from_utf8_lossy(&port.drain()).into_owned()
+}
+
+/// One word of the core's address space, without side effects; `None` where
+/// nothing answers.
+fn peek(m: &Machine, addr: u64, width: Width) -> Option<u64> {
+    m.space("mem")
+        .expect("the memory space")
+        .read(addr, width, MemAttrs::DEBUG)
+        .ok()
+}
+
+#[test]
+fn boots_from_user_flash_and_waits_for_usart1_clock() {
+    for enable in [false, true] {
+        let (mut m, port) = boot("stm32h573", image(enable));
+        assert_eq!(peek(&m, FLASH as u64, Width::U32), Some(STACK.into()));
+        assert_eq!(peek(&m, 0x08ff_f80c, Width::U16), Some(2048));
+        assert_eq!(run(&mut m, &port, 10), if enable { "H5!\n" } else { "" });
+    }
+}
+
+fn wr(m: &Machine, addr: u64, value: u64) {
+    m.space("mem")
+        .unwrap()
+        .write(addr, Width::U32, value, MemAttrs::DEFAULT)
+        .unwrap();
+}
+
+fn rd(m: &Machine, addr: u64) -> u64 {
+    m.space("mem")
+        .unwrap()
+        .read(addr, Width::U32, MemAttrs::DEFAULT)
+        .unwrap()
+}
+
+const RCC: u64 = 0x4402_0c00;
+
+#[test]
+fn every_sram_bank_is_distinct_and_the_unpopulated_regions_fault() {
+    let (m, _) = boot("stm32h573", image(false));
+    let edges = [
+        0x2000_0000,
+        0x2003_fffc,
+        0x2004_0000,
+        0x2004_fffc,
+        0x2005_0000,
+        0x2009_fffc,
+        0x4003_6400,
+        0x4003_73fc,
+    ];
+    for addr in edges {
+        wr(&m, addr, addr);
+    }
+    for addr in edges {
+        assert_eq!(rd(&m, addr), addr);
+    }
+    assert_eq!(rd(&m, 0x081f_fffc), 0xffff_ffff);
+    for addr in [
+        0x0820_0000,
+        0x200a_0000,
+        0x3000_0000,
+        0x0c00_0000,
+        0x5402_0c00,
+    ] {
+        assert_eq!(peek(&m, addr, Width::U32), None, "{addr:#010x}");
+    }
+}
+
+#[test]
+fn two_gpdma_controllers_move_words_between_the_ram_banks() {
+    let (mut m, _) = boot("stm32h573", image(false));
+    m.reset(rsemu_core::device::ResetKind::Cold);
+    wr(&m, RCC + 0x88, rd(&m, RCC + 0x88) | 3);
+    for (base, dst) in [(0x4002_0000, 0x2004_0000), (0x4002_1000, 0x2005_0000)] {
+        wr(&m, 0x2000_0100, base);
+        wr(&m, base + 0x90, 0x0002_0002); // word to word
+        wr(&m, base + 0x94, 1 << 9); // software request
+        wr(&m, base + 0x98, 4);
+        wr(&m, base + 0x9c, 0x2000_0100);
+        wr(&m, base + 0xa0, dst);
+        wr(&m, base + 0x64, 1);
+        assert_eq!(rd(&m, base + 0x64), 1);
+        m.run_for(GlobalTime::from_nanos(3_000_000)).unwrap();
+        assert_eq!(
+            rd(&m, dst),
+            base,
+            "sr={:x} cr={:x} enr={:x}",
+            rd(&m, base + 0x60),
+            rd(&m, base + 0x64),
+            rd(&m, RCC + 0x88)
+        );
+        assert_ne!(rd(&m, base + 0x60) & (1 << 8), 0);
+    }
+}
+
+#[test]
+fn the_chip_template_clocks_its_own_console_and_camera() {
+    let board = r#"
+        include "stm32h573-chip.machine"
+        machine "example" {
+            instance main = stm32h573(firmware = "app", console = "debug", sensor = "camera0")
+            object sensor "camera.sensor" { model = "ovm7690", port = "camera0" }
+        }
+    "#;
+    let mut options = catalog::build_options().unwrap();
+    options.realize.media.insert("app", image(true));
+    let registry = catalog::registry().unwrap();
+    let mut m = rsemu_core::machine::build("example.machine", board, &registry, &options).unwrap();
+    let port = ports::open(&options.realize.hosts, "debug").unwrap();
+    let mem = m.space("main.mem").unwrap();
+    let dcmi = 0x4202_c000;
+    let read = |addr| mem.read(addr, Width::U32, MemAttrs::DEFAULT).unwrap();
+    let write = |addr, value| {
+        mem.write(addr, Width::U32, value, MemAttrs::DEFAULT)
+            .unwrap()
+    };
+    write(dcmi, 1 << 14);
+    assert_eq!(read(dcmi), 0);
+    write(RCC + 0x8c, read(RCC + 0x8c) | (1 << 12));
+    write(dcmi, (1 << 14) | (1 << 7));
+    assert_eq!(read(dcmi), (1 << 14) | (1 << 7));
+    assert_eq!(run(&mut m, &port, 60), "H5!\n");
+    let mem = m.space("main.mem").unwrap();
+    assert_eq!(
+        mem.read(dcmi + 8, Width::U32, MemAttrs::DEFAULT).unwrap() & 0x18,
+        0x18
+    );
+}
+
+#[test]
+fn h5_gates_reset_the_panel_bus_gpio_and_smartcard_uart() {
+    let (mut m, _) = boot("stm32h573", image(false));
+    m.reset(rsemu_core::device::ResetKind::Cold);
+    const SPI1_CFG1: u64 = 0x4001_3008;
+    const GPIOI_ODR: u64 = 0x4202_2014;
+    const USART3_CR3: u64 = 0x4000_4808;
+    for (reg, enr, rstr, bit, value) in [
+        (SPI1_CFG1, 0xa4, 0x7c, 12, (1 << 31) | 15),
+        (GPIOI_ODR, 0x8c, 0x64, 8, 1 << 3),
+        (USART3_CR3, 0x9c, 0x74, 18, 1 << 5), // SCEN
+    ] {
+        wr(&m, reg, value);
+        assert_eq!(rd(&m, reg), 0);
+        wr(&m, RCC + enr, rd(&m, RCC + enr) | (1 << bit));
+        let reset = rd(&m, reg);
+        wr(&m, reg, value);
+        assert_eq!(rd(&m, reg), value);
+        wr(&m, RCC + rstr, 1 << bit);
+        wr(&m, RCC + rstr, 0);
+        assert_eq!(rd(&m, reg), reset);
+    }
+}
