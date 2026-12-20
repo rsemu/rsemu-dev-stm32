@@ -437,6 +437,8 @@ pub enum Variant {
     /// `EWUP`, `BRR`, `PVDO`, `SBF` and `WUF` and no `VOSRDY` (§4.4.2). A
     /// regulator with one scale has nothing to wait for.
     F2,
+    /// STM32H573 (RM0481): separate VOSCR/VOSSR and DBPCR.
+    H5,
 }
 
 impl Variant {
@@ -449,6 +451,7 @@ impl Variant {
             Variant::F42x => "f42x",
             Variant::L4 => "l4",
             Variant::L4Plus => "l4plus",
+            Variant::H5 => "h5",
             Variant::U5 => "u5",
             Variant::WB => "wb",
             Variant::C0 => "c0",
@@ -473,6 +476,7 @@ impl Variant {
             // Through `CR5` at `+0x80`.
             Variant::L4Plus => 0x84,
             // Through `PDCRI` at `+0x94`.
+            Variant::H5 => 0x54, // through IORETR, no security configuration
             Variant::U5 => 0x98,
             // Through `EXTSCR` at `+0x88` (ST CMSIS `stm32wb55xx.h`).
             Variant::WB => 0x8c,
@@ -499,7 +503,7 @@ impl Variant {
             // A WB's is the same (RM0434 §5.6.1, "Reset value: 0x0000 0200").
             Variant::L4 | Variant::L4Plus | Variant::WB => 0x0000_0200,
             // Low-power mode bits all clear; `VOS` is not in `CR1` on a U5.
-            Variant::U5 => 0,
+            Variant::U5 | Variant::H5 => 0,
             // `FPD_STOP` and the reserved bit 9 (RM0490 §5.4.1, "Reset value:
             // 0x0000 0208").
             Variant::C0 => 0x0000_0208,
@@ -514,6 +518,7 @@ impl Variant {
     /// (`DBPR` bit 0).
     fn dbp(self) -> (u64, u32) {
         match self {
+            Variant::H5 => (H5_DBPCR, 0),
             Variant::U5 => (U5_DBPR, 0),
             _ => (CR, 8),
         }
@@ -528,6 +533,7 @@ impl Variant {
             Variant::F42x => (14, 2),
             Variant::L4 | Variant::L4Plus | Variant::WB => (9, 2),
             // `VOSR.VOS[17:16]`.
+            Variant::H5 => (4, 2),
             Variant::U5 => (16, 2),
             // A C0 has one regulator range and no `VOS`: a field of no bits,
             // which no write can change.
@@ -537,6 +543,13 @@ impl Variant {
         }
     }
 }
+
+// RM0481 PWR, ST CMSIS stm32h573xx.h (Apache-2.0), PWR_TypeDef.
+// H5 separates the requested VOS (bits 5:4) from ACTVOS (15:14).
+const H5_VOSCR: u64 = 0x10;
+const H5_VOSSR: u64 = 0x14;
+const H5_DBPCR: u64 = 0x24;
+const H5_VOS_READY: u32 = (1 << 3) | (1 << 13);
 
 // -- register offsets --------------------------------------------------------
 
@@ -938,6 +951,8 @@ impl State {
             // §6.8.6: "0x0000 4000 (Following reset VOSRDY will be read 1
             // by software)".
             words[(H7_D3CR / 4) as usize] = 0x0000_4000 | H7_D3CR_VOSRDY;
+        } else if variant == Variant::H5 {
+            words[(H5_VOSSR / 4) as usize] = H5_VOS_READY;
         } else if variant == Variant::U5 {
             // Range 4 (`VOS` = 00), reached: `VOSRDY` and `ACTVOSRDY` set,
             // the LDO supplying the core (RM0456 §10, `PWR_VOSR` and
@@ -1215,6 +1230,14 @@ impl Registers {
             return;
         }
         state.tick = tick;
+        if self.variant == Variant::H5 {
+            if state.vos_at <= tick {
+                state.vos_at = NO_DEADLINE;
+                *state.word_mut(H5_VOSSR) = H5_VOS_READY | ((state.word(H5_VOSCR) & 0x30) << 10);
+            }
+            self.republish(&state);
+            return;
+        }
         if self.variant == Variant::U5 {
             Self::advance_u5(&mut state, tick);
             self.republish(&state);
@@ -1361,6 +1384,9 @@ impl Registers {
 
     fn read_register(&self, offset: u64) -> u32 {
         let state = self.state.lock();
+        if self.variant == Variant::H5 {
+            return state.word(offset);
+        }
         if self.variant == Variant::U5 && offset == U5_WUSCR {
             // A clear register, which holds nothing of its own.
             return 0;
@@ -1396,6 +1422,24 @@ impl Registers {
             let before = state.word(offset);
             if self.variant.is_f4() {
                 self.write_f4(&mut state, offset, value, before);
+            } else if self.variant == Variant::H5 {
+                match offset {
+                    H5_VOSCR => {
+                        let requested = value & 0x30;
+                        if before != requested {
+                            *state.word_mut(H5_VOSCR) = requested;
+                            *state.word_mut(H5_VOSSR) &= !H5_VOS_READY;
+                            state.vos_at = state.tick.saturating_add(self.ready_delay);
+                        }
+                    }
+                    H5_DBPCR => *state.word_mut(offset) = value & 1,
+                    // Power and supply configuration latches. Unmodelled
+                    // monitors, status, clear and reserved words stay zero.
+                    0x00 | 0x20 | 0x2c | 0x30 | 0x34 | 0x38 | 0x48 | 0x50 => {
+                        *state.word_mut(offset) = value;
+                    }
+                    _ => {}
+                }
             } else if self.variant == Variant::U5 {
                 self.write_u5(&mut state, offset, value, before);
             } else if self.variant == Variant::WB {
@@ -1812,7 +1856,9 @@ impl Pwr {
         let variant = match r.or_enum(
             "variant",
             "f4",
-            &["f2", "f4", "f42x", "l4", "l4plus", "u5", "wb", "c0", "h7"],
+            &[
+                "f2", "f4", "f42x", "l4", "l4plus", "u5", "wb", "c0", "h5", "h7",
+            ],
         )? {
             "f2" => Variant::F2,
             "f42x" => Variant::F42x,
@@ -1821,6 +1867,7 @@ impl Pwr {
             "l4" => Variant::L4,
             "l4plus" => Variant::L4Plus,
             "c0" => Variant::C0,
+            "h5" => Variant::H5,
             "h7" => Variant::H7,
             _ => Variant::F4,
         };
@@ -2149,7 +2196,7 @@ pub static CLASS: DeviceClass = DeviceClass {
             kind: ValueKind::Str,
             required: false,
             summary: "which register layout: \"f4\", \"f42x\" (over-drive), \"l4\", \"l4plus\", \
-                      \"u5\" or \"wb\" (RM0434)",
+                      \"u5\", \"wb\" (RM0434), \"c0\", \"h5\" (RM0481) or \"h7\"",
         },
         PropertySpec {
             name: "ready-delay",
@@ -2206,10 +2253,9 @@ pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
 #[must_use]
 pub fn schema() -> ClassSchema {
     let schema = ClassSchema::new(CLASS_NAME)
-        .prop(
-            PropSchema::new("variant", ValueKind::Str)
-                .values(&["f2", "f4", "f42x", "l4", "l4plus", "u5", "wb", "c0", "h7"]),
-        )
+        .prop(PropSchema::new("variant", ValueKind::Str).values(&[
+            "f2", "f4", "f42x", "l4", "l4plus", "u5", "wb", "c0", "h5", "h7",
+        ]))
         .prop(PropSchema::new("ready-delay", ValueKind::Uint))
         .prop(PropSchema::new("smps", ValueKind::Bool))
         .region("")

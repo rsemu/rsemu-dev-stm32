@@ -302,7 +302,7 @@ fn a_property_this_class_does_not_know_is_a_typo() {
     assert_eq!(Pwr::new(&Props::new()).unwrap().variant(), Variant::F4);
     let props = Props::new().with("variant", Value::from("l4plus"));
     assert_eq!(Pwr::new(&props).unwrap().variant(), Variant::L4Plus);
-    assert!(Pwr::new(&Props::new().with("variant", Value::from("h5"))).is_err());
+    assert!(Pwr::new(&Props::new().with("variant", Value::from("unknown"))).is_err());
     assert!(Pwr::new(&Props::new().with("ready_delay", Value::from(4u64))).is_err());
 }
 
@@ -1646,4 +1646,22 @@ fn a_v3_snapshot_of_a_single_core_board_loads() {
         assert_eq!(held, *restored.regs.state.lock());
         assert_eq!(mig_body(&restored), v4, "and it saves as v4");
     }
+}
+
+#[test]
+fn h573_reports_the_applied_voltage_after_the_regulator_settles() {
+    let p = pwr(Variant::H5);
+    assert_eq!(peek(&p, 0x14), 0x2008);
+    poke(&p, 0x10, 3 << 4);
+    assert_eq!(peek(&p, 0x14), 0);
+    poke(&p, 0x14, u32::MAX);
+    tick(&p, DELAY - 1);
+    assert_eq!(peek(&p, 0x14), 0);
+    tick(&p, 1);
+    assert_eq!(peek(&p, 0x14), 0xe008);
+    assert!(!p.dbp());
+    poke(&p, 0x24, 1);
+    assert!(p.dbp());
+    poke(&p, 0x24, 0);
+    assert!(!p.dbp());
 }
