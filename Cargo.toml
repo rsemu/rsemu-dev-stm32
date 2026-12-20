@@ -40,7 +40,7 @@ rsemu-cpu-riscv = { version = "0.2", default-features = false, optional = true }
 rsemu-cpu-arm = { version = "0.4", default-features = false, optional = true }
 rsemu-dev-storage = { version = "0.2", default-features = false, optional = true }
 rsemu-dev-display = { version = "0.2", default-features = false, optional = true }
-rsemu-dev-periph = { version = "0.2.10", default-features = false, optional = true }
+rsemu-dev-periph = { version = "0.2.12", default-features = false, optional = true }
 rsemu-dev-usb = { version = "0.2.4", default-features = false, optional = true }
 rsemu-dev-secure = { version = "0.2", default-features = false, optional = true }
 purecrypto = { version = "0.10", default-features = false, features = ["hash", "ec", "cipher"], optional = true }
@@ -61,7 +61,7 @@ rsemu-cpu-arm = { version = "0.4", features = ["test-support", "cpu-arm-v7m"] }
 rsemu-cpu-riscv = { version = "0.2" }
 rsemu-dev-storage = { version = "0.2", features = ["dev-sd-card", "dev-emmc", "dev-flash-spinor", "dev-psram-qspi", "dev-dfuse"] }
 rsemu-dev-display = { version = "0.2", features = ["dev-ssd1306", "dev-ssd1322", "dev-st77xx", "dev-dsi-panel", "machine-tft-spi"] }
-rsemu-dev-periph = { version = "0.2.10", features = ["dev-keypad-matrix", "dev-ft6x06", "dev-gt911", "dev-camera"] }
+rsemu-dev-periph = { version = "0.2.12", features = ["dev-keypad-matrix", "dev-ft6x06", "dev-gt911", "dev-camera"] }
 rsemu-dev-secure = { version = "0.2", features = ["dev-atecc", "dev-at24c", "machine-st31h320"] }
 rsemu-dev-usb = { version = "0.2.4", features = ["dev-usb-dwc2"] }
 
