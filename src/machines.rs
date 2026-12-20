@@ -162,6 +162,16 @@ pub static STM32L476: CatalogEntry = CatalogEntry {
     source: include_str!("../machines/stm32l476.machine"),
 };
 
+/// The STM32L476RG with the firewall on both CPU and DMA accesses.
+#[cfg(feature = "machine-stm32l476-firewall")]
+#[cfg_attr(docsrs, doc(cfg(feature = "machine-stm32l476-firewall")))]
+pub static STM32L476_FIREWALL: CatalogEntry = CatalogEntry {
+    name: "stm32l476-firewall",
+    summary: "STM32L476RG with the firewall on CPU and DMA accesses, 1 MiB flash, 96 + 32 KiB SRAM",
+    media: &["firmware"],
+    source: include_str!("../machines/stm32l476-firewall.machine"),
+};
+
 /// An STM32C011F6: a Cortex-M0+ that boots on its 48 MHz RC divided by four,
 /// with USART2 as the console. The `firmware` slot takes the flash image.
 #[cfg(feature = "machine-stm32c011")]
@@ -369,6 +379,8 @@ pub(crate) fn register(c: &mut Catalog) -> rsemu_core::Result<()> {
         rsemu_dev_usb::register(c)?;
         c.add_machine(&STM32L476)?;
     }
+    #[cfg(feature = "machine-stm32l476-firewall")]
+    c.add_machine(&STM32L476_FIREWALL)?;
     #[cfg(feature = "machine-stm32c011")]
     {
         rsemu_bus::register(c)?;

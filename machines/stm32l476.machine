@@ -40,10 +40,9 @@
 # access to any of their addresses is a BusFault. The USB OTG FS is
 # placed (`usb.dwc2`, `variant = "l4"`, at the end of this file), with its
 # 48 MHz clock a fixed domain: `RCC_CCIPR.CLK48SEL` is not modelled. The
-# firewall has a class (`st.firewall`) and is not placed: it sits in the
-# core's bus, and docs/platforms/stm32l4.md says why this board leaves it
-# out. The system memory at 0x1FFF0000 is a fixed fill, not ST's boot
-# loader (see `sysmem` below).
+# firewall is optional. Select `stm32l476-firewall` for firmware that uses
+# it (see docs/platforms/stm32l4.md). The system memory at 0x1FFF0000 is a
+# fixed fill, not ST's boot loader (see `sysmem` below).
 # I2C1–3 and SPI1–3 are placed with nothing on their buses, SDMMC1 with an
 # empty card slot. The U(S)ARTs', the I2Cs', the SPIs' and SDMMC1's DMA
 # requests are wired; the timers' are not (Tables 46 and 47's timer rows do

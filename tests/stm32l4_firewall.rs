@@ -137,7 +137,7 @@ fn enter(m: &Machine) {
 /// Step 1 of RM0351 §4.3.5's procedure first: without `RCC_APB2ENR.FWEN` the
 /// block is unclocked and the segment writes go nowhere.
 fn arm(m: &Machine) {
-    store(m, APB2ENR, FWEN).expect("FWEN");
+    store(m, APB2ENR, FWEN | 1).expect("FWEN and SYSCFGEN");
     store(m, FW_CSSA, CSSA).expect("CSSA");
     store(m, FW + 0x04, CSL).expect("CSL");
     store(m, FW + 0x08, NVDSSA).expect("NVDSSA");
@@ -157,6 +157,46 @@ fn the_board_realizes_with_the_firewall_in_front_of_the_core() {
     // core's first fetch of `SP` and `PC` goes through.
     assert!(fetch(&m, 0).is_ok());
     assert_eq!(load(&m, FW + 0x20).ok(), Some(0), "FW_CR reads back");
+}
+
+#[cfg(feature = "machine-stm32l476-firewall")]
+#[test]
+fn the_catalog_l476_has_an_optional_firewall_on_all_three_bus_masters() {
+    let entry = catalog::machine("stm32l476-firewall").unwrap();
+    let mut options = catalog::build_options().unwrap();
+    let mut image = vec![0; 0x2400];
+    image[..4].copy_from_slice(&0x2001_8000u32.to_le_bytes());
+    image[4..8].copy_from_slice(&0x0800_0009u32.to_le_bytes());
+    image[8..10].copy_from_slice(&0xe7feu16.to_le_bytes()); // b .
+    image[0x2000..0x2004].copy_from_slice(&0x1234_abcdu32.to_le_bytes());
+    options.realize.media.insert("firmware", image);
+    let registry = catalog::registry().unwrap();
+    let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options).unwrap();
+    for (master, bus) in [("cpu", "cpubus"), ("dma1", "dmabus"), ("dma2", "dmabus")] {
+        let index = m.device(master).unwrap().space_index().unwrap();
+        assert_eq!(m.spaces()[index].name(), bus, "{master}");
+    }
+    // FW_CR is the last mapped word. The clock gates writes to the block.
+    store(&m, FW + 0x20, 0).unwrap();
+    store(&m, FW_CSSA, CSSA).unwrap();
+    store(&m, APB2ENR, FWEN | 1).unwrap(); // FWEN, SYSCFGEN
+    assert_eq!(load(&m, FW_CSSA), Ok(0));
+    for offset in [0x10, 0x14] {
+        store(&m, FW + offset, u32::MAX.into()).unwrap();
+        assert_eq!(load(&m, FW + offset), Ok(0x1_ffc0)); // ADD[16:6]
+        store(&m, FW + offset, 0).unwrap();
+    }
+    arm(&m);
+    enter(&m);
+    assert_eq!(load(&m, NVDS), Ok(0x1234_abcd));
+    // Even with the CPU's call gate open, DMA access causes a reset.
+    assert_eq!(
+        m.space("dmabus")
+            .unwrap()
+            .read(NVDS, Width::U32, MemAttrs::DEFAULT),
+        Err(BusError::Protected)
+    );
+    assert_ne!(peek(&m, CSR) & FWRSTF, 0);
 }
 
 #[test]

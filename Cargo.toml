@@ -1158,6 +1158,10 @@ machine-stm32h757 = ["machine-stm32h747", "dev-stm32-cryp", "dev-stm32-hash", "b
 # dependencies.
 machine-stm32l476 = ["rsemu-cpu-arm", "rsemu-cpu-arm/cpu-arm-v7m", "rsemu-cpu-arm/cpu-arm-v7m-fp", "dev-stm32", "dev-stm32-rcc", "dev-stm32-pwr", "dev-stm32-flash", "dev-stm32-exti", "dev-stm32-tim", "dev-stm32-wdg", "dev-stm32-dbgmcu", "dev-stm32-crc", "dev-stm32-rng", "dev-stm32-rtc", "dev-stm32-dma", "dev-stm32-i2c-v2", "dev-stm32-spi", "dev-stm32-sdio", "rsemu-dev-usb", "rsemu-dev-usb/dev-usb-dwc2", "dev-stm32-fmc", "dev-stm32-adc", "dev-stm32-tsc", "rsemu-bus/bus-i2c", "rsemu-bus/bus-spi", "rsemu-bus/bus-swi", "rsemu-bus/bus-uart", "rsemu-bus/bus-usb", "rsemu-core/dev-medium", "rsemu-dev-storage", "rsemu-dev-storage/dev-sd-card"]
 
+# The opt-in L476 board routes the CPU and both DMA controllers through
+# the firewall. The base L476 keeps its direct memory path.
+machine-stm32l476-firewall = ["machine-stm32l476", "dev-stm32-firewall"]
+
 # The STM32L496 board (machines/stm32l496.machine, generated with the L476 by
 # scripts/gen-stm32l4-machines.py): an STM32L496RG -- the L49x/L4Ax half of
 # RM0351, as in the Coldcard Mk3 -- with 1 MiB of flash, 256 KiB of SRAM1 and

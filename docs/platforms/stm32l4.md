@@ -1,6 +1,7 @@
 # STM32L476, STM32L496 and STM32L4S5 — the `stm32l476`, `stm32l496` and `stm32l4s5` machines
 
-Consumed by: `machines/stm32l476.machine`, `machines/stm32l496.machine`,
+Consumed by: `machines/stm32l476.machine`, `machines/stm32l476-firewall.machine`,
+`machines/stm32l496.machine`,
 `machines/stm32l4s5.machine`, `src/octospim.rs`,
 `scripts/gen-stm32l4-machines.py`, `src/`, `rsemu-cpu-arm/src/v7m`.
 
@@ -89,7 +90,7 @@ Every peripheral `stm32l476xx.h` defines, and what stands at its address.
 | DMA1, DMA2 | `0x40020000`, `0x40020400` | `st.dma`, `variant = "channel"`; U(S)ART, I2C and SDMMC1 requests wired per `CSELR` | 11–17; 56–60, 68, 69 | AHB1ENR 0, 1 |
 | DBGMCU | `0xE0042000` | `st.dbgmcu`, `variant = "l4"` | — | none |
 | FMC, NOR/PSRAM controller | registers `0xA0000000`; bank 1 memory `0x60000000`, 4 × 64 MiB (NE1–NE4) | `st.fmc` (`regs`, `bank1`), `bus = "fmcbus"` | 48 | AHB3ENR 0 |
-| FIREWALL | `0x40011C00` | **not placed** (`st.firewall` exists) | — | APB2ENR 7 |
+| FIREWALL | `0x40011C00` | `st.firewall` on `stm32l476-firewall` | — | APB2ENR 7 |
 | USB OTG FS | `0x50000000` | `usb.dwc2`, `variant = "l4"`, 12 channels, 6 endpoints, on the USB bus `usb` | 67 | AHB2ENR 12 |
 | ADC1, ADC2, ADC3 | `0x50040000`, 1 KiB with the common block at `+0x300` | `st.adc`: every conversion is immediate, VREFINT on ADC1 channel 0, other channels a fixed level (`adc1-mv`…) | 18, 47 | AHB2ENR 13 |
 | DAC1 | `0x40007400` | no class | 54 | APB1ENR1 29 |
@@ -184,22 +185,29 @@ Three things a reader should not assume:
 0x00000000") is still listed as "no such memory" in the board's
 `boot-sources`: nothing is on the bus to boot from.
 
-## Why the firewall is not on the L476
+## Selecting the firewall on the L476
 
-`st.firewall` is not beside the bus but in it: the core has to be given an
-address space whose only content is the firewall's window over the real map
-(`machines/tests/stm32l4-firewall.machine` shows the arrangement, and
-`tests/stm32l4_firewall.rs` proves its three wires on an L476-shaped board).
-Every fetch and every load then goes through the device, enabled or not.
-Measured on this board with a release build, two seconds of machine time
-spent in `b .` at 4 MHz took about 38 ms without the firewall and about
-212 ms with it — between five and six times slower, for every firmware, to
-serve the few that enable a firewall. So `FIREWALL_BASE` is unmapped here
-and firmware that programs the firewall takes a BusFault at its first
-register write, rather than running on with a fence that is not there.
-Putting it on a board is four statements; a board for firewall work should
-be a second machine or a parameter, and that is a decision for whoever needs
-it.
+For firmware that programs the firewall, choose `stm32l476-firewall`
+(feature `machine-stm32l476-firewall`) or extend it in a board description.
+
+```sh
+rsemu run stm32l476-firewall --media firmware=app.bin
+```
+
+This machine extends `stm32l476` and gives the core and both DMA controllers
+separate views of the same memory map. The core uses `cpubus`. DMA1 and DMA2
+use `dmabus`. The firewall covers flash including its boot alias and 96 KiB
+of SRAM1. On an L47x the volatile segment registers use bits 16 through 6
+(RM0351 §4.4.5 and §4.4.6). Set `FWEN` and `SYSCFGEN` in `RCC_APB2ENR` to
+clock the registers at `0x40011C00` and the SYSCFG block. Program the
+segments and clear `SYSCFG_CFGR1.FWDIS` to enable protection. A
+violation raises a system reset with `RCC_CSR.FWRSTF` set.
+`tests/stm32l4_firewall.rs` checks the register masks, the clocks, the call
+gate and the DMA reset path on the shipped machine.
+
+Every fetch and load through the firewall incurs overhead, even while the
+firewall is disabled. The base `stm32l476` keeps its direct memory path and
+its existing snapshot layout. Its firewall registers remain unmapped.
 
 Idle skipping does reach through it. The filter answers `rsemu_core::idle`'s three
 questions — `steady_read`, `steady_fetch` and `plain_write` — for an access
@@ -208,10 +216,6 @@ it, so a poll loop is skipped with the firewall in the path as it is without
 one: disabled, closed with the loop outside every segment, or open with the
 loop inside the protected code (#87; `tests/stm32l4_firewall_idle.rs`, whose
 ignored `poll_loop_wall_time` measures it).
-
-The `stm32l496` is that second machine (below): a Coldcard Mk3's bootloader
-configures the firewall around its call gate, so for that part the fence is
-not optional.
 
 ## The STM32L496
 
@@ -237,7 +241,7 @@ datasheet, **DS11585** Rev 20.
 | RCC | `variant = "l4"`, mapped to `0x98` | `variant = "l49"`, mapped to `0xA0`: `CRRCR` with a live `HSI48ON`/`HSI48RDY` (flag `HSI48RDYF`, 10), `APB1ENR1` resets `0x400`, the `xxxSMENR` words the L49x's | §6.4.19, §6.4.22–§6.4.26, §6.4.31 |
 | I2C4 | — | `st.i2c-v2` at `0x40008400`; `APB1ENR2` bit 1; DMA2 channel 1 (RX) and 2 (TX), `CxS = 0000` | Table 2, Table 47 |
 | CRS | — | `st.crs` at `0x40006000`, 82 (`CRS_IRQn`); `APB1ENR1` bit 24. No sync source: `SWSYNC` is answered as an ideal oscillator would, `TRIM` is storage | Table 2, Table 61 |
-| Firewall | not placed | **placed**, `vds-bits = 18` | §4 |
+| Firewall | optional, `vds-bits = 17` | **placed**, `vds-bits = 18` | §4 |
 
 What the L496 has and this tree has no class for — CAN2, DCMI, DMA2D,
 plus everything the L476 already lacks — is unmapped. `HASH` and `AES` are
@@ -590,7 +594,7 @@ host here is the test putting tokens on the bus.
   word followed by its complement, following `OPTSTRT` and `OBL_LAUNCH`.
   Bank 2's first double word, "Unused" in the table, reads all ones — a
   choice, as the manuals say nothing about it. A store there is dropped.
-- **The firewall** (above).
+- **The firewall** is on `stm32l476-firewall` only (above).
 - **Parts of the USB OTG FS**: the "differs" and "not modelled" rows of the
   table in "The USB OTG FS" below, and `RCC_CCIPR.CLK48SEL`.
 - **I2C1–3, SPI1–3** are placed with nothing on their buses; **SDMMC1** with
