@@ -1,4 +1,10 @@
-//! The STM32U5 general-purpose DMA controller (GPDMA).
+//! The STM32U5 and STM32H573 general-purpose DMA controller (GPDMA).
+//!
+//! On an H573 (`variant = "h5"`) GPDMA1 and GPDMA2 have eight channels
+//! each. Channels 6 and 7 support 2D addressing. See RM0481 and ST CMSIS
+//! `stm32h573xx.h` (Apache-2.0), GPDMAx_Channeln_BASE_NS and
+//! IS_DMA_2D_ADDRESSING_INSTANCE. The channel register stride is the same.
+//! Both layouts retain sixteen snapshot slots.
 //!
 //! One class, `st.gpdma`: GPDMA1 of an STM32U5 (RM0456 Rev 7 §17), sixteen
 //! channels, each programmed directly or by a **linked list** of transfers
@@ -348,8 +354,8 @@ impl Channel {
         self.checked = false;
     }
 
-    /// §17.4.16's user setting errors, for channel `n`.
-    fn settings_ok(&self, n: usize) -> bool {
+    /// §17.4.16's user setting errors, for this channel.
+    fn settings_ok(&self, twod: bool) -> bool {
         let sdw_log2 = self.tr1 & 3;
         let ddw_log2 = (self.tr1 >> TR1_DDW_SHIFT) & 3;
         if sdw_log2 == 3 || ddw_log2 == 3 {
@@ -369,7 +375,7 @@ impl Channel {
         if !self.sar.is_multiple_of(sdw) || !self.dar.is_multiple_of(ddw) {
             return false;
         }
-        if n >= FIRST_2D {
+        if twod {
             let (sao, dao) = (self.tr3 & 0x1fff, (self.tr3 >> 16) & 0x1fff);
             let (brsao, brdao) = (self.br2 & 0xffff, self.br2 >> 16);
             if !sao.is_multiple_of(sdw)
@@ -425,6 +431,7 @@ struct BeatPlan {
 /// The register file, the request lines, and the bus.
 struct Shared {
     tzen: bool,
+    first_2d: usize,
     state: Mutex<State>,
     /// Each request line's level, from its pin.
     held: [AtomicBool; REQUESTS],
@@ -458,7 +465,7 @@ impl Gated for Shared {
     fn gate_reset(&self) {
         *self.state.lock() = State::reset();
         self.clear_pending();
-        for n in 0..CHANNELS {
+        for n in 0..self.irq.len() {
             self.refresh_irq(n);
         }
     }
@@ -474,6 +481,10 @@ fn may_touch(state: &State, n: usize, attrs: MemAttrs) -> bool {
 }
 
 impl Shared {
+    fn channel_mask(&self) -> u32 {
+        (1 << self.irq.len()) - 1
+    }
+
     fn bus(&self) -> Option<(Arc<AddressSpace>, RequesterId)> {
         let handle = self.bus.lock().clone()?;
         Some((handle.0.upgrade()?, handle.1))
@@ -507,7 +518,7 @@ impl Shared {
                 if want_secure && !secure {
                     return 0;
                 }
-                (0..CHANNELS)
+                (0..self.irq.len())
                     .filter(|&n| {
                         let bit = 1 << n;
                         (state.seccfgr & bit != 0) == want_secure
@@ -516,13 +527,13 @@ impl Shared {
                     })
                     .fold(0, |acc, n| acc | 1 << n)
             }
-            o if o >= CH_BASE && o < CH_BASE + CH_STRIDE * CHANNELS as u64 => {
+            o if o >= CH_BASE && o < CH_BASE + CH_STRIDE * self.irq.len() as u64 => {
                 let n = ((o - CH_BASE) / CH_STRIDE) as usize;
                 if !may_touch(&state, n, attrs) {
                     return 0;
                 }
                 let ch = &state.ch[n];
-                let twod = n >= FIRST_2D;
+                let twod = n >= self.first_2d;
                 match (o - CH_BASE) % CH_STRIDE {
                     LBAR => ch.lbar,
                     SR => ch.sr,
@@ -555,17 +566,17 @@ impl Shared {
         let mut state = self.state.lock();
         let secure = attrs.secure && self.tzen;
         let privileged = attrs.privileged;
-        let enabled = (0..CHANNELS)
+        let enabled = (0..self.irq.len())
             .filter(|&n| state.ch[n].cr & CR_EN != 0)
             .fold(0u32, |acc, n| acc | 1 << n);
         match offset {
             SECCFGR => {
                 if secure && privileged {
-                    let writable = 0xffff & !state.lock & !enabled;
+                    let writable = self.channel_mask() & !state.lock & !enabled;
                     let before = state.seccfgr;
                     state.seccfgr = (before & !writable) | (value & writable);
                     // A channel made Non-secure drops SSEC and DSEC.
-                    for n in 0..CHANNELS {
+                    for n in 0..self.irq.len() {
                         if before & !state.seccfgr & (1 << n) != 0 {
                             state.ch[n].tr1 &= !(TR1_SSEC | TR1_DSEC);
                         }
@@ -575,7 +586,7 @@ impl Shared {
             }
             PRIVCFGR => {
                 if privileged {
-                    let mut writable = 0xffff & !state.lock & !enabled;
+                    let mut writable = self.channel_mask() & !state.lock & !enabled;
                     if !secure {
                         writable &= !state.seccfgr;
                     }
@@ -585,17 +596,17 @@ impl Shared {
             }
             RCFGLOCKR => {
                 if secure && privileged {
-                    state.lock |= value & 0xffff;
+                    state.lock |= value & self.channel_mask();
                 }
                 None
             }
-            o if o >= CH_BASE && o < CH_BASE + CH_STRIDE * CHANNELS as u64 => {
+            o if o >= CH_BASE && o < CH_BASE + CH_STRIDE * self.irq.len() as u64 => {
                 let n = ((o - CH_BASE) / CH_STRIDE) as usize;
                 if !may_touch(&state, n, attrs) {
                     return None;
                 }
                 let channel_secure = state.seccfgr & (1 << n) != 0;
-                let twod = n >= FIRST_2D;
+                let twod = n >= self.first_2d;
                 let ch = &mut state.ch[n];
                 let running = ch.cr & CR_EN != 0;
                 let reg = (o - CH_BASE) % CH_STRIDE;
@@ -707,8 +718,8 @@ impl Shared {
     /// The next channel to serve: the highest `PRIO`, then round-robin.
     fn pick(&self, state: &mut State) -> Option<usize> {
         let mut best: Option<(u32, usize)> = None;
-        for k in 1..=CHANNELS {
-            let n = (state.last as usize + k) % CHANNELS;
+        for k in 1..=self.irq.len() {
+            let n = (state.last as usize + k) % self.irq.len();
             let ch = &state.ch[n];
             if ch.cr & CR_EN == 0 || ch.cr & CR_SUSP != 0 {
                 continue;
@@ -732,7 +743,7 @@ impl Shared {
         let privileged = state.privcfgr & bit != 0;
         let ch = &mut state.ch[n];
         if !ch.checked {
-            if !ch.settings_ok(n) {
+            if !ch.settings_ok(n >= self.first_2d) {
                 ch.stop(SR_USEF);
                 drop(state);
                 self.refresh_irq(n);
@@ -803,10 +814,10 @@ impl Shared {
         // Only the 2D channels have burst counters (RM0456 §17.4): a linear
         // channel's would only ever grow, and overflow its `u8` at the
         // 256th beat.
-        if n >= FIRST_2D {
+        if n >= self.first_2d {
             ch.src_beats += 1;
         }
-        if n >= FIRST_2D && u32::from(ch.src_beats) > (ch.tr1 >> TR1_SBL_SHIFT) & 0x3f {
+        if n >= self.first_2d && u32::from(ch.src_beats) > (ch.tr1 >> TR1_SBL_SHIFT) & 0x3f {
             ch.src_beats = 0;
             let sao = ch.tr3 & 0x1fff;
             ch.sar = if ch.br1 & BR1_SDEC != 0 {
@@ -864,10 +875,10 @@ impl Shared {
             if ch.tr1 & TR1_DINC != 0 {
                 ch.dar = ch.dar.wrapping_add(ddw);
             }
-            if n >= FIRST_2D {
+            if n >= self.first_2d {
                 ch.dst_beats += 1;
             }
-            if n >= FIRST_2D && u32::from(ch.dst_beats) > (ch.tr1 >> TR1_DBL_SHIFT) & 0x3f {
+            if n >= self.first_2d && u32::from(ch.dst_beats) > (ch.tr1 >> TR1_DBL_SHIFT) & 0x3f {
                 ch.dst_beats = 0;
                 let dao = (ch.tr3 >> 16) & 0x1fff;
                 ch.dar = if ch.br1 & BR1_DDEC != 0 {
@@ -901,7 +912,7 @@ impl Shared {
         ch.src_beats = 0;
         ch.dst_beats = 0;
         let brc = (ch.br1 & BR1_BRC) >> BR1_BRC_SHIFT;
-        if ch.block != 0 && n >= FIRST_2D && brc != 0 {
+        if ch.block != 0 && n >= self.first_2d && brc != 0 {
             // Another block of the repeated block.
             ch.br1 = (ch.br1 & !(BR1_BRC | BR1_BNDT))
                 | ((brc - 1) << BR1_BRC_SHIFT)
@@ -952,7 +963,7 @@ impl Shared {
     /// The link transfer: reload the register file from the next LLI.
     fn link(&self, bus: &AddressSpace, plan: &BeatPlan, ch: &mut Channel) -> bool {
         let llr = ch.llr;
-        let twod = plan.n >= FIRST_2D;
+        let twod = plan.n >= self.first_2d;
         let mut at = (ch.lbar & 0xffff_0000) | (llr & LLR_LA);
         let mut next = |bus: &AddressSpace| -> Option<u32> {
             let mut word = [0u8; 4];
@@ -1139,19 +1150,26 @@ impl Gpdma {
     pub fn new(props: &Props) -> Result<Gpdma> {
         let mut r = props.reader();
         let tzen = r.or("tzen", false)?;
+        let h5 = r.or_enum("variant", "u5", &["u5", "h5"])? == "h5";
         r.finish()?;
-        Ok(Gpdma::with_config(tzen))
+        Ok(Gpdma::build(tzen, h5))
     }
 
     /// Build one directly — the route a test takes.
     #[must_use]
     pub fn with_config(tzen: bool) -> Gpdma {
+        Gpdma::build(tzen, false)
+    }
+
+    fn build(tzen: bool, h5: bool) -> Gpdma {
+        let channels = if h5 { 8 } else { CHANNELS };
         let shared = Arc::new(Shared {
             tzen,
+            first_2d: if h5 { 6 } else { FIRST_2D },
             state: Mutex::with_rank(LockRank::DEVICE, State::reset()),
             held: [const { AtomicBool::new(false) }; REQUESTS],
             pending: [const { AtomicBool::new(false) }; REQUESTS],
-            irq: (0..CHANNELS)
+            irq: (0..channels)
                 .map(|_| Mutex::with_rank(LockRank::WIRE, None))
                 .collect(),
             bus: Mutex::with_rank(LockRank::LEAF, None),
@@ -1200,7 +1218,7 @@ impl Device for Gpdma {
     fn reset(&self, _kind: ResetKind) {
         *self.shared.state.lock() = State::reset();
         self.shared.clear_pending();
-        for n in 0..CHANNELS {
+        for n in 0..self.shared.irq.len() {
             self.shared.refresh_irq(n);
         }
     }
@@ -1235,9 +1253,9 @@ impl Device for Gpdma {
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
         let mut state = State::reset();
-        state.seccfgr = r.read_u32()? & 0xffff;
-        state.privcfgr = r.read_u32()? & 0xffff;
-        state.lock = r.read_u32()? & 0xffff;
+        state.seccfgr = r.read_u32()? & self.shared.channel_mask();
+        state.privcfgr = r.read_u32()? & self.shared.channel_mask();
+        state.lock = r.read_u32()? & self.shared.channel_mask();
         let pending = r.read_u128()?;
         state.last = r.read_u8()? % CHANNELS as u8;
         for ch in &mut state.ch {
@@ -1273,7 +1291,7 @@ impl Device for Gpdma {
         }
         *self.shared.state.lock() = state;
         self.shared.set_pending_word(pending);
-        for n in 0..CHANNELS {
+        for n in 0..self.shared.irq.len() {
             self.shared.refresh_irq(n);
         }
         Ok(())
@@ -1284,10 +1302,13 @@ impl Device for Gpdma {
     }
 
     fn connect(&self, port: &str, source: WireSource) -> Result<()> {
-        let Some(n) = Self::pin_number(port, "irq", CHANNELS) else {
+        let Some(n) = Self::pin_number(port, "irq", self.shared.irq.len()) else {
             return Err(Error::Config {
                 at: port.to_string(),
-                message: format!("{CLASS_NAME} drives one interrupt per channel: `irq0`..`irq15`"),
+                message: format!(
+                    "{CLASS_NAME} drives one interrupt per channel: `irq0`..`irq{}`",
+                    self.shared.irq.len() - 1
+                ),
             });
         };
         *self.shared.irq[n].lock() = Some(source);
@@ -1296,7 +1317,7 @@ impl Device for Gpdma {
     }
 
     fn announce(&self, port: &str) {
-        if let Some(n) = Self::pin_number(port, "irq", CHANNELS) {
+        if let Some(n) = Self::pin_number(port, "irq", self.shared.irq.len()) {
             self.shared.refresh_irq(n);
         }
     }
@@ -1350,14 +1371,22 @@ impl Instance for Gpdma {
 pub static CLASS: DeviceClass = DeviceClass {
     name: CLASS_NAME,
     version: STATE_VERSION,
-    summary: "STM32U5 GPDMA1: sixteen channels, direct or linked-list programming, packing, \
-              2D addressing on channels 12-15, and a Secure and privileged state per channel",
-    properties: &[PropertySpec {
-        name: "tzen",
-        kind: ValueKind::Bool,
-        required: false,
-        summary: "the TZEN option bit: Secure channels exist (default false)",
-    }],
+    summary: "STM32U5 or H5 GPDMA: direct or linked-list programming, packing, \
+              2D addressing on the last quarter of the channels, and a Secure and privileged state per channel",
+    properties: &[
+        PropertySpec {
+            name: "variant",
+            kind: ValueKind::Str,
+            required: false,
+            summary: "u5 (default) has sixteen channels, h5 has eight",
+        },
+        PropertySpec {
+            name: "tzen",
+            kind: ValueKind::Bool,
+            required: false,
+            summary: "the TZEN option bit: Secure channels exist (default false)",
+        },
+    ],
     construct: |props| Ok(Box::new(Gpdma::new(props)?)),
 };
 
@@ -1383,6 +1412,7 @@ pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
 #[must_use]
 pub fn schema() -> ClassSchema {
     let mut schema = ClassSchema::new(CLASS_NAME)
+        .prop(PropSchema::new("variant", ValueKind::Str).values(&["u5", "h5"]))
         .prop(PropSchema::new("tzen", ValueKind::Bool))
         .region("")
         .region("regs");

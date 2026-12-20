@@ -1,4 +1,4 @@
-//! Unit tests for `st.gpdma`. Every expected value is RM0456 Rev 7 §17's.
+//! Unit tests for `st.gpdma`. RM0456 Rev 7 §17 and RM0481.
 
 use super::*;
 
@@ -451,4 +451,21 @@ fn a_linear_channel_runs_past_256_beats() {
     assert_eq!(d.pump(1000), 300, "300 word beats");
     assert_eq!(bytes(&ram, 0x4000, 1200), src);
     assert_eq!(rd(&d, ch(0, SR), NSU) & SR_TCF, SR_TCF);
+}
+
+#[test]
+fn h573_has_eight_channels_with_2d_on_the_last_two() {
+    let d =
+        Gpdma::new(&Props::new().with("variant", rsemu_core::props::Value::from("h5"))).unwrap();
+    for n in 0..CHANNELS {
+        wr(&d, ch(n, SAR), 0x1234, NSP);
+        assert_eq!(rd(&d, ch(n, SAR), NSP), if n < 8 { 0x1234 } else { 0 });
+        wr(&d, ch(n, TR3), 4, NSP);
+        assert_eq!(
+            rd(&d, ch(n, TR3), NSP),
+            if (6..8).contains(&n) { 4 } else { 0 }
+        );
+    }
+    wr(&d, PRIVCFGR, u32::MAX, NSP);
+    assert_eq!(rd(&d, PRIVCFGR, NSP), 0xff);
 }
