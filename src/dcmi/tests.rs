@@ -626,3 +626,88 @@ fn a_level_sync_snapshot_keeps_its_original_boundary() {
     back.load(&mut chunk.reader()).unwrap();
     assert_eq!(save(&back), current);
 }
+
+#[test]
+fn mixed_rows_keep_their_word_arrival_ticks_and_partial_words() {
+    // A single word, four aligned words, and one split over two lines.
+    // The split leaves a whole word at the tail. A 16-sample maximum
+    // with four blank clocks puts each line 20 ticks after the previous.
+    let timing = DvpTiming::new(4, 2);
+    let (dev, _) = rig_with(timing, Variant::F7);
+    let lines = [4, 16, 2, 6]
+        .into_iter()
+        .zip([0, 4, 20, 22])
+        .map(|(count, start)| (start..start + count).map(|v| 0x300 | v).collect())
+        .collect();
+    let frame = DvpFrame::new(timing, 10, lines, false);
+    let mut state = State::reset();
+    state.regs.cr = ON | CR_CAPTURE;
+    dev.shared.begin_frame(&mut state, Some(Arc::new(frame)));
+    let cap = state.capture.unwrap();
+    assert_eq!(cap.words, words(&(0..28u8).collect::<Vec<_>>()));
+    for (i, tick) in [4, 24, 28, 32, 36, 62, 66].into_iter().enumerate() {
+        assert_eq!(cap.arrival(i as u32), Some(tick));
+        assert_eq!(cap.released(tick - 1), i as u32);
+        assert_eq!(cap.released(tick), i as u32 + 1);
+    }
+    assert_eq!(cap.done, 66);
+}
+
+#[test]
+fn crop_precedes_byte_and_line_selection_and_clips_short_rows() {
+    let (dev, _) = rig_with(DvpTiming::new(4, 2), Variant::F7);
+    poke(&dev, R_CWSTRT, (1 << 16) | 1);
+    poke(&dev, R_CWSIZE, (7 << 16) | 12);
+    // Even lines and the first pair in each four bytes of the crop.
+    poke(
+        &dev,
+        R_CR,
+        ON | CR_CAPTURE | CR_CM | CR_CROP | CR_LSM | (3 << CR_BSM_SHIFT),
+    );
+    assert_eq!(
+        poll_until(&dev, 2 * L + FRAME),
+        words(&[17, 18, 21, 22, 49, 50, 53, 54])
+    );
+}
+
+/// Time the DCMI latch/pack step only, independent of sensor synthesis
+/// and CPU/DMA scheduling. Use a release build and --ignored --nocapture.
+#[cfg(feature = "std")]
+#[test]
+#[ignore = "DCMI throughput measurement"]
+fn h573_vga_capture_throughput() {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    let timing = DvpTiming::new(160, 45);
+    let (dev, _) = rig_with(timing, Variant::F7);
+    let lines = (0..480u16)
+        .map(|y| (0..640u16).map(|x| (x + y) & 255).collect())
+        .collect();
+    let frame = Arc::new(DvpFrame::new(timing, 8, lines, false));
+    for (width, height) in [(640, 480), (320, 240), (64, 2)] {
+        let mut state = State::reset();
+        state.regs.cr = ON | CR_CAPTURE;
+        if width < 640 {
+            state.regs.cr |= CR_CROP;
+            state.regs.cwstrt = (((480 - height) / 2) << 16) | ((640 - width) / 2);
+            state.regs.cwsize = ((height - 1) << 16) | (width - 1);
+        }
+        let mut sample = || {
+            dev.shared.begin_frame(&mut state, Some(Arc::clone(&frame)));
+            let capture = black_box(state.capture.take().unwrap());
+            assert_eq!(capture.words.len(), (width * height / 4) as usize);
+        };
+        sample();
+        let mut ns = [0; 9];
+        for n in &mut ns {
+            let start = Instant::now();
+            for _ in 0..100 {
+                sample();
+            }
+            *n = start.elapsed().as_nanos() / 100;
+        }
+        ns.sort_unstable();
+        println!("{width}x{height} median {} ns/frame", ns[4]);
+    }
+}

@@ -423,6 +423,26 @@ impl Capture {
         s.first + n
     }
 
+    /// Four low bytes per word, arriving four ticks apart. The first two
+    /// words establish the stride even if the previous row ended with a
+    /// single word and the intervening blank became that segment's stride.
+    /// The remainder can join the last segment in one operation.
+    fn push_bytes(&mut self, samples: &[[u16; 4]], start: u64) {
+        let mut words = samples
+            .iter()
+            .map(|&[a, b, c, d]| u32::from_le_bytes([a as u8, b as u8, c as u8, d as u8]));
+        for tick in [start + 4, start + 8] {
+            let Some(word) = words.next() else { return };
+            self.push(word, tick);
+        }
+        if words.len() > 0 {
+            let last = self.segs.last_mut().expect("just pushed two words");
+            last.stride = 4;
+            last.count += words.len() as u32;
+            self.words.extend(words);
+        }
+    }
+
     fn push(&mut self, word: u32, tick: u64) {
         let index = self.words.len() as u32;
         self.words.push(word);
@@ -903,73 +923,34 @@ impl Shared {
         let t = frame.timing;
         let hs_ok = ess || (cr & CR_HSPOL != 0) != t.hsync_high_valid;
         let vs_ok = ess || run.pulse != 0 || (cr & CR_VSPOL != 0) == t.vsync_high_blank;
-        let l = run.line_period;
-        let w = u64::from(run.line_samples);
-        // `(first sample's tick, samples)`, the lines the interface latches.
-        let zeros = |n: u32| alloc::vec![0u16; n as usize];
-        let mut latched: Vec<(u64, Vec<u16>)> = Vec::new();
-        if vs_ok {
-            for (i, line) in frame.lines.iter().enumerate() {
-                let start = run.start + i as u64 * l;
-                if hs_ok {
-                    latched.push((start, line.clone()));
-                } else {
-                    latched.push((start + w, zeros(t.h_blank)));
-                }
-            }
+        // Pick the window before touching the source. In the usual case
+        // each row borrows directly from the sensor. An inverted sync
+        // latches blanking, for which all rows share a single zero line.
+        let (origin, rows) = if vs_ok {
+            (run.start, frame.lines.len())
         } else {
-            for j in 0..t.v_blank {
-                let start = run.vsync() + u64::from(j) * l;
-                if hs_ok {
-                    latched.push((start, zeros(run.line_samples)));
-                } else {
-                    latched.push((start + w, zeros(t.h_blank)));
-                }
-            }
-        }
-        if !jpeg && cr & CR_CROP != 0 {
-            let vst = ((regs.cwstrt >> 16) & 0x1fff) as usize;
-            let vline = ((regs.cwsize >> 16) & 0x3fff) as usize + 1;
-            let hoff = (regs.cwstrt & 0x3fff) as usize;
-            let cap = (regs.cwsize & 0x3fff) as usize + 1;
-            latched = latched
-                .into_iter()
-                .skip(vst)
-                .take(vline)
-                .map(|(start, line)| {
-                    let end = (hoff + cap).min(line.len());
-                    let kept = line.get(hoff..end).map(<[u16]>::to_vec).unwrap_or_default();
-                    (start + hoff as u64, kept)
-                })
-                .collect();
-        }
-        if self.variant == Variant::F7 && !jpeg {
-            if cr & CR_LSM != 0 {
-                let odd = usize::from(cr & CR_OELS != 0);
-                latched = latched
-                    .into_iter()
-                    .enumerate()
-                    .filter(|(i, _)| i % 2 == odd)
-                    .map(|(_, l)| l)
-                    .collect();
-            }
-            let bsm = (cr >> CR_BSM_SHIFT) & 3;
-            let oebs = usize::from(cr & CR_OEBS != 0);
-            if bsm != 0 {
-                for (_, line) in &mut latched {
-                    *line = line
-                        .iter()
-                        .enumerate()
-                        .filter(|(j, _)| match bsm {
-                            0b01 => j % 2 == oebs,
-                            0b10 => j % 4 == 0,
-                            _ => (j % 4 < 2) != (oebs == 1),
-                        })
-                        .map(|(_, &v)| v)
-                        .collect();
-                }
-            }
-        }
+            (run.vsync(), t.v_blank as usize)
+        };
+        let (origin, blank_samples) = if !hs_ok {
+            (origin + u64::from(run.line_samples), t.h_blank)
+        } else if !vs_ok {
+            (origin, run.line_samples)
+        } else {
+            (origin, 0)
+        };
+        let (x, y, right, bottom) = if !jpeg && cr & CR_CROP != 0 {
+            let x = (regs.cwstrt & 0x3fff) as usize;
+            let y = ((regs.cwstrt >> 16) & 0x1fff) as usize;
+            let width = (regs.cwsize & 0x3fff) as usize + 1;
+            let height = ((regs.cwsize >> 16) & 0x3fff) as usize + 1;
+            (x, y, x + width, rows.min(y + height))
+        } else {
+            (0, 0, usize::MAX, rows)
+        };
+        let blank = alloc::vec![0u16; (blank_samples as usize).min(right)];
+        let select = self.variant == Variant::F7 && !jpeg;
+        let bsm = if select { (cr >> CR_BSM_SHIFT) & 3 } else { 0 };
+        let oebs = usize::from(cr & CR_OEBS != 0);
         // §15.6: four bytes a word on an 8-bit bus, two samples otherwise,
         // the earliest in the least significant position.
         let (per_word, width, mask) = match (cr >> CR_EDM_SHIFT) & 3 {
@@ -987,10 +968,41 @@ impl Shared {
             aborted: false,
         };
         let (mut word, mut filled, mut last_tick) = (0u32, 0u32, run.start);
-        for (start, line) in &latched {
+        for (index, row) in (y..bottom).enumerate() {
+            if select && cr & CR_LSM != 0 && index % 2 != usize::from(cr & CR_OELS != 0) {
+                continue;
+            }
+            let line = if hs_ok && vs_ok {
+                &frame.lines[row]
+            } else {
+                &blank
+            };
+            let Some(line) = line.get(x..right.min(line.len())) else {
+                continue;
+            };
+            let start = origin + row as u64 * run.line_period + x as u64;
+            if filled == 0
+                && bsm == 0
+                && per_word == 4
+                && let (words, []) = line.as_chunks::<4>()
+            {
+                cap.push_bytes(words, start);
+                continue;
+            }
+            // Preserve the partial word between rows and index ticks by
+            // retained sample, as in the byte-select modes.
+            let mut tick = start;
             for (j, &sample) in line.iter().enumerate() {
-                // Latched on the `PIXCLK` of its index; complete one later.
-                let tick = start + j as u64 + 1;
+                let keep = match bsm {
+                    0 => true,
+                    1 => j % 2 == oebs,
+                    2 => j % 4 == 0,
+                    _ => (j % 4 < 2) != (oebs == 1),
+                };
+                if !keep {
+                    continue;
+                }
+                tick += 1;
                 word |= (u32::from(sample) & mask) << (filled * width);
                 filled += 1;
                 last_tick = tick;
