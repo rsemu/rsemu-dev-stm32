@@ -477,6 +477,51 @@ fn a_gated_block_reads_zero() {
 }
 
 #[test]
+fn a_wired_catch_up_drives_data_then_clock_then_select() {
+    #[derive(Debug)]
+    struct Trace(Mutex<Vec<(u32, Level)>>);
+    impl WireSink for Trace {
+        fn set_level(&self, _: WireId, line: u32, level: Level) {
+            self.0.lock().push((line, level));
+        }
+    }
+    let spi = Stm32SpiH7::with_bus(Link::Wired, None, ChipSelect(0), 16);
+    let h = ports(spi, Arc::new(SpiBus::new()));
+    let trace = Arc::new(Trace(Mutex::new(Vec::new())));
+    let ids = WireIdAllocator::new();
+    const DATA: u32 = 0;
+    const CLOCK: u32 = 1;
+    const SELECT: u32 = 2;
+    for (name, line) in [(pin::MOSI, DATA), (pin::SCK, CLOCK), (pin::NSS, SELECT)] {
+        let id = ids.alloc();
+        let wire = Wire::builder()
+            .source(id)
+            .sink(Arc::clone(&trace) as Arc<dyn WireSink>, line)
+            .build_shared();
+        h.spi.connect(name, WireSource::new(wire, id)).unwrap();
+    }
+    h.write(CFG2, CFG2_MASTER | CFG2_SSOE);
+    h.write(CR2, 1);
+    h.write(CR1, CR1_SPE);
+    h.write_bytes(TXDR, &[0x80]);
+    h.write(CR1, CR1_SPE | CR1_CSTART);
+    trace.0.lock().clear();
+    h.run(16);
+    // Mode 0 samples the leading edge. The next data bit must be on
+    // MOSI at the falling edge, and NSS must stay low through edge 16.
+    let mut expected = alloc::vec![
+        (CLOCK, Level::High),
+        (DATA, Level::Low),
+        (CLOCK, Level::Low)
+    ];
+    for _ in 1..8 {
+        expected.extend([(CLOCK, Level::High), (CLOCK, Level::Low)]);
+    }
+    expected.push((SELECT, Level::High));
+    assert_eq!(*trace.0.lock(), expected);
+}
+
+#[test]
 fn a_wired_frame_reaches_the_pins() {
     let ids = WireIdAllocator::new();
     let spi = Stm32SpiH7::with_bus(Link::Wired, None, ChipSelect(0), 16);

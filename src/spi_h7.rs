@@ -877,10 +877,19 @@ struct Shared {
     /// Whether [`Shared::advance_to`] is running.
     advancing: AtomicBool,
     /// The handles of the DMA controllers that serve `dma-rx` and `dma-tx`
-    /// on demand, `(rx, tx)` ([`Shared::claim_on_demand`]). Wiring, never
+    /// on demand ([`Shared::claim_on_demand`]). Wiring, never
     /// saved.
     #[cfg(feature = "dev-stm32-dma")]
-    demand: Mutex<(Vec<OnDemand>, Vec<OnDemand>)>,
+    demand: Mutex<Arc<DmaTargets>>,
+}
+
+/// The wiring is fixed between realize sweeps. Keep one shared copy so
+/// serving a beat can release the lock without allocating a list of handles.
+#[cfg(feature = "dev-stm32-dma")]
+#[derive(Default)]
+struct DmaTargets {
+    rx: Vec<OnDemand>,
+    tx: Vec<OnDemand>,
 }
 
 impl fmt::Debug for Shared {
@@ -1017,7 +1026,7 @@ impl Stm32SpiH7 {
             gate: ClockGate::new(),
             advancing: AtomicBool::new(false),
             #[cfg(feature = "dev-stm32-dma")]
-            demand: Mutex::with_rank(LockRank::LEAF, (Vec::new(), Vec::new())),
+            demand: Mutex::with_rank(LockRank::LEAF, Arc::default()),
         });
         let port = Arc::new(RegisterBlock {
             shared: Arc::clone(&shared),
@@ -1345,12 +1354,9 @@ impl Shared {
     }
 
     fn emit_all(&self, outs: &[Out]) {
-        self.emit_with(outs, &mut EdgePorts::default());
-    }
-
-    fn emit_with(&self, outs: &[Out], ports: &mut EdgePorts) {
+        let mut ports = EdgePorts::default();
         for &out in outs {
-            self.emit(out, ports);
+            self.emit(out, &mut ports);
         }
     }
 
@@ -1401,20 +1407,16 @@ impl Shared {
     /// of ours is held.
     #[cfg(feature = "dev-stm32-dma")]
     fn serve_on_demand(&self, rx: bool, tx: bool) {
-        let handles: Vec<OnDemand> = {
-            let demand = self.demand.lock();
-            let (rx_demand, tx_demand) = &*demand;
-            let mut out = Vec::new();
-            if rx {
-                out.extend(rx_demand.iter().cloned());
+        let targets = Arc::clone(&self.demand.lock());
+        if rx {
+            for handle in &targets.rx {
+                handle.serve();
             }
-            if tx {
-                out.extend(tx_demand.iter().cloned());
+        }
+        if tx {
+            for handle in &targets.tx {
+                handle.serve();
             }
-            out
-        };
-        for handle in &handles {
-            handle.serve();
         }
     }
 
@@ -1458,8 +1460,11 @@ impl Shared {
             let pins = self.pins.lock();
             (pins.dma_rx.clone(), pins.dma_tx.clone())
         };
-        let found = (claim(&rx), claim(&tx));
-        *self.demand.lock() = found;
+        let found = DmaTargets {
+            rx: claim(&rx),
+            tx: claim(&tx),
+        };
+        *self.demand.lock() = Arc::new(found);
     }
 
     /// Re-drive every output from the state.
@@ -1480,7 +1485,7 @@ impl Shared {
     }
 
     /// Start a frame if one can start now. Called with the lock held.
-    fn begin(state: &mut State, link: Link, out: &mut Vec<Out>) -> bool {
+    fn begin(state: &mut State) -> bool {
         if !state.could_begin() {
             return false;
         }
@@ -1510,9 +1515,6 @@ impl Shared {
         state.started = state.ticks.saturating_add(u64::from(gap) * state.period());
         state.edges = 0;
         state.shift_in = 0;
-        if link == Link::Wired {
-            out.push(Out::Mosi(state.tx_bit(0)));
-        }
         true
     }
 
@@ -1551,29 +1553,30 @@ impl Shared {
         false
     }
 
-    /// A frame clocked by this master finished.
-    fn finish(state: &mut State, received: u32, out: &mut Vec<Out>) {
+    /// A frame clocked by this master finished. Return any select change.
+    fn finish(state: &mut State, received: u32) -> Option<Out> {
         if Self::complete_frame(state, received) {
             state.cr1 &= !CR1_CSTART;
             state.csusp = false;
             if state.nss_active {
                 state.nss_active = false;
-                out.push(Out::Nss(false));
+                return Some(Out::Nss(false));
             }
-            return;
+            return None;
         }
         if state.csusp {
             state.csusp = false;
             state.cr1 &= !CR1_CSTART;
             state.flags |= SR_SUSP;
-            return;
+            return None;
         }
         if state.cfg2 & (CFG2_SSOE | CFG2_SSOM) == (CFG2_SSOE | CFG2_SSOM)
             && (state.cfg2 >> CFG2_MIDI_SHIFT) & 0xf > 1
             && state.nss_active
         {
-            out.push(Out::NssPulse);
+            return Some(Out::NssPulse);
         }
+        None
     }
 
     fn advance_to(&self, target: u64) {
@@ -1606,30 +1609,27 @@ impl Shared {
             self.publish(&state);
             return;
         }
-        // One buffer and one look-up of the edge pins for the whole
-        // catch-up, which on a wired link delivering frames whole is every
-        // edge of a frame (module docs, *Frame-level delivery on a wired
-        // link*).
-        let mut out = Vec::new();
+        // Each iteration can move MOSI, SCK and then NSS at most once
+        // each (an NSS pulse is one action). Keep them on the stack and
+        // drive them in that order, with the peripheral lock released.
         let mut ports = EdgePorts::default();
         loop {
-            enum Step {
-                Done,
-                Emit,
-                Word(u32),
-            }
-            out.clear();
-            let step = {
+            let mut mosi = None;
+            let mut sck = None;
+            let mut select = None;
+            let mut word = None;
+            {
                 let mut state = self.state.lock();
                 if !state.busy {
-                    if Shared::begin(&mut state, self.link, &mut out) {
-                        self.publish(&state);
-                        Step::Emit
-                    } else {
+                    if !Shared::begin(&mut state) {
                         state.ticks = state.ticks.max(target);
                         self.publish(&state);
-                        Step::Done
+                        return;
                     }
+                    if self.link == Link::Wired {
+                        mosi = Some(state.tx_bit(0));
+                    }
+                    self.publish(&state);
                 } else {
                     match self.link {
                         Link::Transactional => {
@@ -1637,11 +1637,10 @@ impl Shared {
                             if end > target {
                                 state.ticks = state.ticks.max(target);
                                 self.publish(&state);
-                                Step::Done
-                            } else {
-                                state.ticks = state.ticks.max(end);
-                                Step::Word(state.tx)
+                                return;
                             }
+                            state.ticks = state.ticks.max(end);
+                            word = Some(state.tx);
                         }
                         Link::Wired => {
                             let half = state.half();
@@ -1651,56 +1650,55 @@ impl Shared {
                             if edge_at > target {
                                 state.ticks = state.ticks.max(target);
                                 self.publish(&state);
-                                Step::Done
-                            } else {
-                                state.ticks = state.ticks.max(edge_at);
-                                let k = state.edges;
-                                let format = state.format();
-                                let bits = u32::from(format.bits);
-                                let idle = format.mode.idle_level();
-                                let level = if k.is_multiple_of(2) {
-                                    idle.inverted()
-                                } else {
-                                    idle
-                                };
-                                if format.mode.samples_on(level) {
-                                    let bit = k / 2;
-                                    if self.miso.load(Ordering::Relaxed) {
-                                        state.shift_in |= match format.order {
-                                            BitOrder::MsbFirst => 1 << (bits - 1 - bit),
-                                            BitOrder::LsbFirst => 1 << bit,
-                                        };
-                                    }
-                                } else {
-                                    let next = k.div_ceil(2).min(bits - 1);
-                                    out.push(Out::Mosi(state.tx_bit(next)));
-                                }
-                                out.push(Out::Sck(level));
-                                state.edges += 1;
-                                if state.edges >= 2 * bits {
-                                    let received = state.shift_in;
-                                    Shared::finish(&mut state, received, &mut out);
-                                }
-                                self.publish(&state);
-                                Step::Emit
+                                return;
                             }
+                            state.ticks = state.ticks.max(edge_at);
+                            let k = state.edges;
+                            let format = state.format();
+                            let bits = u32::from(format.bits);
+                            let idle = format.mode.idle_level();
+                            let level = if k.is_multiple_of(2) {
+                                idle.inverted()
+                            } else {
+                                idle
+                            };
+                            if format.mode.samples_on(level) {
+                                let bit = k / 2;
+                                if self.miso.load(Ordering::Relaxed) {
+                                    state.shift_in |= match format.order {
+                                        BitOrder::MsbFirst => 1 << (bits - 1 - bit),
+                                        BitOrder::LsbFirst => 1 << bit,
+                                    };
+                                }
+                            } else {
+                                let next = k.div_ceil(2).min(bits - 1);
+                                mosi = Some(state.tx_bit(next));
+                            }
+                            sck = Some(level);
+                            state.edges += 1;
+                            if state.edges >= 2 * bits {
+                                let received = state.shift_in;
+                                select = Shared::finish(&mut state, received);
+                            }
+                            self.publish(&state);
                         }
                     }
                 }
-            };
-            match step {
-                Step::Done => return,
-                Step::Emit => self.emit_with(&out, &mut ports),
-                Step::Word(word) => {
-                    // Outward, with no lock of ours held.
-                    let reply = self.bus.as_ref().map_or(u32::MAX, |bus| bus.transfer(word));
-                    {
-                        let mut state = self.state.lock();
-                        Shared::finish(&mut state, reply, &mut out);
-                        self.publish(&state);
-                    }
-                    self.emit_with(&out, &mut ports);
-                }
+            }
+            if let Some(tx) = word {
+                let reply = self.bus.as_ref().map_or(u32::MAX, |bus| bus.transfer(tx));
+                let mut state = self.state.lock();
+                select = Shared::finish(&mut state, reply);
+                self.publish(&state);
+            }
+            if let Some(data) = mosi {
+                self.emit(Out::Mosi(data), &mut ports);
+            }
+            if let Some(clock) = sck {
+                self.emit(Out::Sck(clock), &mut ports);
+            }
+            if let Some(action) = select {
+                self.emit(action, &mut ports);
             }
         }
     }
