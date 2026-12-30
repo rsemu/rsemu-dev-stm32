@@ -423,24 +423,37 @@ impl Capture {
         s.first + n
     }
 
-    /// Four low bytes per word, arriving four ticks apart. The first two
-    /// words establish the stride even if the previous row ended with a
-    /// single word and the intervening blank became that segment's stride.
-    /// The remainder can join the last segment in one operation.
-    fn push_bytes(&mut self, samples: &[[u16; 4]], start: u64) {
-        let mut words = samples
+    /// Pack rows of complete words without visiting the skipped bytes.
+    /// N is the number of PIXCLKs per word. The fourth retained byte
+    /// completes it, even when the group ends with discarded samples.
+    #[inline]
+    fn push_row<const N: usize, const A: usize, const B: usize, const C: usize, const D: usize>(
+        &mut self,
+        line: &[u16],
+        start: u64,
+    ) -> bool {
+        let (groups, []) = line.as_chunks::<N>() else {
+            return false;
+        };
+        let mut words = groups
             .iter()
-            .map(|&[a, b, c, d]| u32::from_le_bytes([a as u8, b as u8, c as u8, d as u8]));
-        for tick in [start + 4, start + 8] {
-            let Some(word) = words.next() else { return };
+            .map(|g| u32::from_le_bytes([g[A] as u8, g[B] as u8, g[C] as u8, g[D] as u8]));
+        // The first word may join a previous segment across horizontal
+        // blanking. After the second, all remaining words fit the last run.
+        let first = start + D as u64 + 1;
+        for tick in [first, first + N as u64] {
+            let Some(word) = words.next() else {
+                return true;
+            };
             self.push(word, tick);
         }
         if words.len() > 0 {
             let last = self.segs.last_mut().expect("just pushed two words");
-            last.stride = 4;
+            last.stride = N as u64;
             last.count += words.len() as u32;
             self.words.extend(words);
         }
+        true
     }
 
     fn push(&mut self, word: u32, tick: u64) {
@@ -981,17 +994,21 @@ impl Shared {
                 continue;
             };
             let start = origin + row as u64 * run.line_period + x as u64;
-            if filled == 0
-                && bsm == 0
-                && per_word == 4
-                && let (words, []) = line.as_chunks::<4>()
-            {
-                cap.push_bytes(words, start);
-                continue;
+            if filled == 0 && per_word == 4 {
+                let packed = match (bsm, oebs) {
+                    (0, _) => cap.push_row::<4, 0, 1, 2, 3>(line, start),
+                    (1, 0) => cap.push_row::<8, 0, 2, 4, 6>(line, start),
+                    (1, _) => cap.push_row::<8, 1, 3, 5, 7>(line, start),
+                    (2, _) => cap.push_row::<16, 0, 4, 8, 12>(line, start),
+                    (3, 0) => cap.push_row::<8, 0, 1, 4, 5>(line, start),
+                    _ => cap.push_row::<8, 2, 3, 6, 7>(line, start),
+                };
+                if packed {
+                    continue;
+                }
             }
-            // Preserve the partial word between rows and index ticks by
-            // retained sample, as in the byte-select modes.
-            let mut tick = start;
+            // A partial word spans rows. Byte selection advances the
+            // packing position only, never the sensor's pixel clock.
             for (j, &sample) in line.iter().enumerate() {
                 let keep = match bsm {
                     0 => true,
@@ -1002,7 +1019,7 @@ impl Shared {
                 if !keep {
                     continue;
                 }
-                tick += 1;
+                let tick = start + j as u64 + 1;
                 word |= (u32::from(sample) & mask) << (filled * width);
                 filled += 1;
                 last_tick = tick;

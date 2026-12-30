@@ -653,6 +653,64 @@ fn mixed_rows_keep_their_word_arrival_ticks_and_partial_words() {
     assert_eq!(cap.done, 66);
 }
 
+/// Selected bytes keep their original pixel clocks. In particular the last
+/// byte of a word is sometimes halfway through the final selection group.
+#[test]
+fn byte_selection_preserves_pixel_clocks() {
+    for (bsm, odd, positions) in [
+        (1, false, &[0, 2, 4, 6][..]),
+        (1, true, &[1, 3, 5, 7]),
+        (2, false, &[0, 4]),
+        (2, true, &[0, 4]),
+        (3, false, &[0, 1, 4, 5]),
+        (3, true, &[2, 3, 6, 7]),
+    ] {
+        // Exercise aligned runs, a crop origin, a partial last word and
+        // words split over the blanking between rows.
+        for (x, width) in [(0, 64), (3, 48), (2, 7), (5, 19), (1, 1)] {
+            let timing = DvpTiming::new(4, 2);
+            let (dev, _) = rig_with(timing, Variant::F7);
+            let lines = (0..3u16)
+                .map(|row| (0..64).map(|col| row * 64 + col).collect())
+                .collect();
+            let frame = DvpFrame::new(timing, 8, lines, false);
+            let mut state = State::reset();
+            state.regs.cr = ON | CR_CAPTURE | CR_CROP | (bsm << CR_BSM_SHIFT);
+            if odd {
+                state.regs.cr |= CR_OEBS;
+            }
+            state.regs.cwstrt = x;
+            state.regs.cwsize = (2 << 16) | (width - 1);
+            dev.shared.begin_frame(&mut state, Some(Arc::new(frame)));
+            let cap = state.capture.unwrap();
+            let mut data = Vec::new();
+            let mut ticks = Vec::new();
+            for y in 0..3 {
+                for j in 0..width {
+                    if positions.contains(&(j % 8)) {
+                        data.push((y * 64 + x + j) as u8);
+                        ticks.push(u64::from(y * 68 + x + j + 1));
+                    }
+                }
+            }
+            assert_eq!(cap.words, words(&data));
+            for (i, group) in ticks.chunks(4).enumerate() {
+                let tick = *group.last().unwrap();
+                assert_eq!(
+                    cap.arrival(i as u32),
+                    Some(tick),
+                    "BSM={bsm}, OEBS={odd}, x={x}, width={width}"
+                );
+                assert_eq!(cap.released(tick - 1), i as u32);
+                assert_eq!(cap.released(tick), i as u32 + 1);
+            }
+            if let Some(&tick) = ticks.last() {
+                assert_eq!(cap.done, tick);
+            }
+        }
+    }
+}
+
 #[test]
 fn crop_precedes_byte_and_line_selection_and_clips_short_rows() {
     let (dev, _) = rig_with(DvpTiming::new(4, 2), Variant::F7);
@@ -685,9 +743,16 @@ fn h573_vga_capture_throughput() {
         .map(|y| (0..640u16).map(|x| (x + y) & 255).collect())
         .collect();
     let frame = Arc::new(DvpFrame::new(timing, 8, lines, false));
-    for (width, height) in [(640, 480), (320, 240), (64, 2)] {
+    for (width, height, bsm, divisor) in [
+        (640, 480, 0, 1),
+        (320, 240, 0, 1),
+        (64, 2, 0, 1),
+        (640, 480, 1, 2),
+        (640, 480, 2, 4),
+        (640, 480, 3, 2),
+    ] {
         let mut state = State::reset();
-        state.regs.cr = ON | CR_CAPTURE;
+        state.regs.cr = ON | CR_CAPTURE | (bsm << CR_BSM_SHIFT);
         if width < 640 {
             state.regs.cr |= CR_CROP;
             state.regs.cwstrt = (((480 - height) / 2) << 16) | ((640 - width) / 2);
@@ -696,7 +761,7 @@ fn h573_vga_capture_throughput() {
         let mut sample = || {
             dev.shared.begin_frame(&mut state, Some(Arc::clone(&frame)));
             let capture = black_box(state.capture.take().unwrap());
-            assert_eq!(capture.words.len(), (width * height / 4) as usize);
+            assert_eq!(capture.words.len(), (width * height / 4 / divisor) as usize);
         };
         sample();
         let mut ns = [0; 9];
@@ -708,6 +773,6 @@ fn h573_vga_capture_throughput() {
             *n = start.elapsed().as_nanos() / 100;
         }
         ns.sort_unstable();
-        println!("{width}x{height} median {} ns/frame", ns[4]);
+        println!("{width}x{height} BSM={bsm} median {} ns/frame", ns[4]);
     }
 }
