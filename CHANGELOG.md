@@ -10,6 +10,11 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.3.8](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.7...v0.3.8) - 2026-12-30
+
+### Fixed
+
+- *(dcmi)* preserve pixel clocks and batch selected bytes by row
 ## [0.3.7](https://github.com/rsemu/rsemu-dev-stm32/compare/v0.3.6...v0.3.7) - 2026-12-20
 
 ### Added
