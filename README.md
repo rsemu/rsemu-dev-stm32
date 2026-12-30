@@ -55,6 +55,14 @@ The rsemu dependencies declared by this crate are `rsemu-core`, `rsemu-bus`,
 - [Interrupts and timers](docs/devices/interrupts-timers.md) covers interrupt routing, timer triggers and watchdogs.
 - [Clock and power control](docs/devices/stm32-clock-power.md) describes the RCC and power domains.
 
+## STM32WB application core
+
+The `stm32wb35` and `stm32wb55` machines accept `-p engine=jit-host`
+for the Cortex-M4F application core. Build with `cpu-arm-v7m-lift` and
+the host backend (`jit-x86` or `jit-arm64`). The default is `interp`.
+The CPU may select the interpreter when a backend lacks the operations
+it needs. The wireless coprocessor and the snapshot format stay the same.
+
 ## Developing
 
 Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands

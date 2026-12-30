@@ -50,6 +50,8 @@ machine "stm32wb55" {
   param console = "console"     # USART1 — the ST-LINK virtual COM port
   param flash   = 1M
   param seed    = 1
+  # CPU1 accepts interp, jit and jit-host. The JITs require cpu-arm-v7m-lift and jit.
+  param engine  = "interp"
   # The keys a board lays over the touch sensing controller's electrodes,
   # `name=Gx_IOy+Gx_IOy, ...` (`st.tsc`'s `keys`; see "TSC" below).
   param tsc-keys = ""
@@ -104,6 +106,7 @@ machine "stm32wb55" {
     clock         = hclk
     space         = mem
     part          = "cortex-m4f"
+    engine        = engine
     priority-bits = 4
     # CLKSOURCE = 0 counts HCLK1 / 8 (RM0434 §6.2).
     systick-ref-div = 8

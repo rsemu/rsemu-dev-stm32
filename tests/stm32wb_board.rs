@@ -19,7 +19,7 @@
 //! * the CPU2-only top of flash is closed to CPU1, and the WB35 is the smaller
 //!   part.
 //!
-//! The core runs `b .` throughout: [`IDLE`], a two-word vector table and one
+//! The peripheral tests run `b .`: [`IDLE`], a two-word vector table and one
 //! branch to itself.
 
 #![cfg(all(feature = "machine-stm32wb55", feature = "machine-stm32wb35"))]
@@ -76,8 +76,15 @@ fn boot_with_console(board: &str) -> (Machine, Arc<CharPort>) {
 
 /// The board running `image` from the start of flash.
 fn boot_image(board: &str, image: &[u8]) -> (Machine, Arc<CharPort>) {
+    boot_engine(board, image, None)
+}
+
+fn boot_engine(board: &str, image: &[u8], engine: Option<&str>) -> (Machine, Arc<CharPort>) {
     let entry = catalog::machine(board).expect("this build ships the board");
     let mut options = catalog::build_options().expect("the catalog agrees with itself");
+    if let Some(engine) = engine {
+        options = options.with_param("engine", engine);
+    }
     options.realize.media.insert("firmware", image.to_vec());
     let registry = catalog::registry().expect("a registry");
     let m = rsemu_core::machine::build(entry.name, entry.source, &registry, &options)
@@ -634,5 +641,46 @@ fn a_restored_machine_saves_what_it_was_loaded_from() {
         let again = fresh.save().expect("it saves again");
         assert_eq!(saved.len(), again.len(), "{board}: the snapshot's length");
         assert!(saved == again, "{board}: the snapshot's bytes");
+    }
+}
+
+/// Running through the catalog selects the CPU1 engine. Both presets
+/// must keep the same snapshot layout as a board with the default.
+#[cfg(all(feature = "cpu-arm-v7m-lift", feature = "jit"))]
+#[test]
+fn wb_firmware_and_snapshots_agree_across_engines() {
+    let mut firmware = IDLE[..8].to_vec();
+    for half in [
+        0x2101u16, // movs r1,#1
+        0x2000,    // movs r0,#0
+        0x3103,    // adds r1,#3
+        0x1840,    // adds r0,r0,r1
+        0x9000,    // str r0,[sp]
+        0xe7fb,    // b 0xc
+    ] {
+        firmware.extend(half.to_le_bytes());
+    }
+    // Keep the counter below the top of WB35 SRAM1.
+    firmware[..4].copy_from_slice(&0x2000_7ffcu32.to_le_bytes());
+    for board in ["stm32wb55", "stm32wb35"] {
+        let mut reference = boot_image(board, &firmware).0;
+        run_ms(&mut reference, 2);
+        let first = rd(&reference, 0x2000_7ffc);
+        assert_ne!(first, 0);
+        let state = reference.save().unwrap();
+        run_ms(&mut reference, 3);
+        assert_ne!(rd(&reference, 0x2000_7ffc), first);
+        for engine in ["jit", "jit-host"] {
+            let mut other = boot_engine(board, &firmware, Some(engine)).0;
+            run_ms(&mut other, 2);
+            assert!(state == other.save().unwrap(), "{board} {engine}");
+            other.load(&state).unwrap();
+            run_ms(&mut other, 3);
+            assert_eq!(
+                reference.state_hash().unwrap(),
+                other.state_hash().unwrap(),
+                "{board} {engine}"
+            );
+        }
     }
 }

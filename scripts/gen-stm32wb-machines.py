@@ -121,6 +121,8 @@ def body(name, p):
     w('  param console = "console"     # USART1 — the ST-LINK virtual COM port')
     w(f"  param flash   = {p['flash']}")
     w("  param seed    = 1")
+    w("  # CPU1 accepts interp, jit and jit-host. The JITs require cpu-arm-v7m-lift and jit.")
+    w('  param engine  = "interp"')
     if not p["wb35"]:
         w("  # The keys a board lays over the touch sensing controller's electrodes,")
         w("  # `name=Gx_IOy+Gx_IOy, ...` (`st.tsc`'s `keys`; see \"TSC\" below).")
@@ -176,6 +178,7 @@ def body(name, p):
     w("    clock         = hclk")
     w("    space         = mem")
     w("    part          = \"cortex-m4f\"")
+    w("    engine        = engine")
     w("    priority-bits = 4")
     w("    # CLKSOURCE = 0 counts HCLK1 / 8 (RM0434 §6.2).")
     w("    systick-ref-div = 8")

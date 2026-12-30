@@ -50,6 +50,8 @@ machine "stm32wb35" {
   param console = "console"     # USART1 — the ST-LINK virtual COM port
   param flash   = 512K
   param seed    = 1
+  # CPU1 accepts interp, jit and jit-host. The JITs require cpu-arm-v7m-lift and jit.
+  param engine  = "interp"
 
   # The memory map, RM0434 Table 1.
   param flash-base   = 0x08000000
@@ -101,6 +103,7 @@ machine "stm32wb35" {
     clock         = hclk
     space         = mem
     part          = "cortex-m4f"
+    engine        = engine
     priority-bits = 4
     # CLKSOURCE = 0 counts HCLK1 / 8 (RM0434 §6.2).
     systick-ref-div = 8
